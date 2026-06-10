@@ -1,0 +1,15 @@
+.wrapper { display: flex; flex-direction: column; }
+.header  { display: flex; justify-content: space-between; align-items: center; padding: 16px; font-weight: 500; border-bottom: 1px solid var(--color-border-tertiary, #e5e7eb); }
+.addBtn  { font-size: 13px; text-decoration: none; color: inherit; }
+.item    { display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; border-bottom: 1px solid var(--color-border-tertiary, #e5e7eb); }
+.item:hover, .active { background: #f5f5f5; }
+.avatar  { width: 36px; height: 36px; border-radius: 50%; background: #e0e7ff; display: flex; align-items: center; justify-content: center; font-weight: 500; font-size: 14px; flex-shrink: 0; }
+.info    { flex: 1; min-width: 0; }
+.email   { font-size: 13px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status  { font-size: 11px; }
+.active-status  { color: green; }
+.error   { color: red; }
+.paused  { color: orange; }
+.requires_reauth { color: red; }
+.syncBtn { background: none; border: none; cursor: pointer; font-size: 16px; padding: 4px; }
+.hint    { padding: 16px; font-size: 13px; color: #888; }

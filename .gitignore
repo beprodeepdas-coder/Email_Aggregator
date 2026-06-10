@@ -1,0 +1,13 @@
+# Ignore dependency folders
+client/node_modules/
+server/node_modules/
+
+# Ignore environment variables
+**/ .env
+**/.env.local
+
+.vscode/
+
+# Ignore build outputs
+client/build/
+client/dist/

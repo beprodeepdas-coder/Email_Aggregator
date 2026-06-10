@@ -1,0 +1,8 @@
+.wrapper  { border: 1px solid #d9d9d9; border-radius: 6px; overflow: hidden; }
+.toolbar  { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid #d9d9d9; background: #fafafa; }
+.toolBtn  { padding: 4px 8px; font-size: 12px; border: 1px solid #d9d9d9; border-radius: 4px; background: white; cursor: pointer; }
+.toolBtn:hover { background: #f0f0f0; }
+.active   { background: #e6e6e6; font-weight: bold; }
+.editor   { padding: 12px; min-height: 160px; font-size: 14px; line-height: 1.6; outline: none; }
+.editor :global(.ProseMirror) { outline: none; min-height: 140px; }
+.editor :global(.ProseMirror p) { margin: 0 0 8px; }

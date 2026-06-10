@@ -1,0 +1,10 @@
+.wrapper { display: flex; flex-direction: column; }
+.header  { padding: 16px; font-weight: 500; border-bottom: 1px solid var(--color-border-tertiary, #e5e7eb); }
+.item    { padding: 12px 16px; border-bottom: 1px solid var(--color-border-tertiary, #e5e7eb); cursor: pointer; position: relative; }
+.item:hover, .active { background: #f5f5f5; }
+.unread .from, .unread .subject { font-weight: 600; }
+.from    { font-size: 13px; font-weight: 500; margin-bottom: 2px; }
+.subject { font-size: 13px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippet { font-size: 12px; color: #888; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date    { font-size: 11px; color: #aaa; margin-top: 4px; }
+.empty   { padding: 24px 16px; font-size: 13px; color: #888; }
