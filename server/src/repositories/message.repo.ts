@@ -1,27 +1,42 @@
-import { IMessage, Message } from "../models/message.model";
+import { Types } from 'mongoose';
+import Message, { IMessage } from '../models/message.model';
 
-export const messageRepo = {
-    upsert: (
-        profileId: string,
-        providerMessageId: string,
-        data: Partial<IMessage>
-    ) =>
-        Message.findOneAndUpdate(
-            { profileId, providerMessageId },
-            { ...data, profileId, providerMessageId },
-            { upsert: true, new: true }
-        ),
+export const messageRepository = {
 
-    findByProfile: (profileId: string, limit = 50, skip = 0) =>
-        Message.find({ profileId }).sort({ date: -1 }).skip(skip).limit(limit),
+  findByProfile: (profileId: string | Types.ObjectId, limit = 50, skip = 0) =>
+    Message.find({ profileId })
+      .sort({ receivedAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
 
-    findByTag: (profileId: string, tag: string) =>
-        Message.find({ profileId, tags: tag }).sort({ date: -1 }),
+  findByThreadKey: (threadKey: string, profileId: string | Types.ObjectId) =>
+    Message.find({ threadKey, profileId })
+      .sort({ receivedAt: 1 })
+      .lean(),
 
-    search: (profileId: string, query: string) =>
-        Message.find(
-            { profileId, $text: { $search: query } },
-            { score: { $meta: "textScore" } }
-        ).sort({ score: { $meta: "textScore" } }),
-    findById: (id: string) => Message.findById(id),
+  findById: (id: string) =>
+    Message.findById(id).lean(),
+
+  findByProviderMessageId: (
+    providerMessageId: string,
+    profileId: string | Types.ObjectId
+  ) =>
+    Message.findOne({ providerMessageId, profileId }).lean(),
+
+  // Idempotent — $setOnInsert means existing messages are never overwritten
+  upsert: (
+    profileId: string | Types.ObjectId,
+    providerMessageId: string,
+    data: Omit<Partial<IMessage>, 'profileId' | 'providerMessageId'>
+  ) =>
+    Message.findOneAndUpdate(
+      { profileId, providerMessageId },
+      { $setOnInsert: { profileId, providerMessageId, ...data } },
+      { upsert: true, new: false }
+    ),
+
+  countByProfile: (profileId: string | Types.ObjectId) =>
+    Message.countDocuments({ profileId }),
+
 };

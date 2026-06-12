@@ -3,8 +3,8 @@ import { GenerateResponse } from "../utils/response.creator";
 import userRouter from "./user.route";
 import authRouter from "./auth.route";
 import profileRoutes from "./profile.route";
-import mailRouter from "./mail.route";
-import sendRouter from "./send.route";
+import gmailAuthRouter from "./gmailAuth.route";
+import syncRouter from "./sync.route";
 
 const mainRouter: Router = Router();
 
@@ -12,9 +12,10 @@ const mainRouter: Router = Router();
 
 mainRouter.use("/user", userRouter);
 mainRouter.use("/auth", authRouter); 
-mainRouter.use('/profiles', profileRoutes);
-mainRouter.use('/mail', mailRouter);
-mainRouter.use('/send', sendRouter);
+mainRouter.use('/profiles', profileRoutes); 
+mainRouter.use('/sync', syncRouter);
+
+// 404 handler for undefined routes
 
 mainRouter.use((req: Request, res: Response) => {
     GenerateResponse(res, 404);

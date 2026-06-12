@@ -17,7 +17,7 @@ export default function ComposeModal() {
   const [fileList, setFileList]   = useState<UploadFile[]>([]);
 
   // Use first active profile by default
-  const defaultProfileId = profiles[0]?._id ?? '';
+  const defaultProfileId = profiles[0]?.id ?? '';
 
   const handleSend = async () => {
     try {

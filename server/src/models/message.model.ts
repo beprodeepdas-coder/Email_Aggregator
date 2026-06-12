@@ -1,42 +1,47 @@
-import mongoose, { Document, Schema } from 'mongoose';
+// src/models/Message.ts
+import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IMessage extends Document {
   profileId: mongoose.Types.ObjectId;
   providerMessageId: string;
-  threadId: string;
-  subject: string;
-  from: string;
-  to: string[];
-  date: Date;
-  snippet: string;
-  bodyPlain: string;
-  bodyHtml: string;
+  messageId: string;       // RFC 2822 Message-ID header
+  inReplyTo?: string;
+  references: string[];
+  threadKey: string;
+  from: { name?: string; address: string };
+  to: { name?: string; address: string }[];
+  cc?: { name?: string; address: string }[];
+  bcc?: { name?: string; address: string }[];
+  subject?: string;
+  bodyText?: string;
+  bodyHtml?: string;
+  receivedAt: Date;
   tags: string[];
-  isRead: boolean;
 }
 
 const MessageSchema = new Schema<IMessage>(
   {
-    profileId:         { type: Schema.Types.ObjectId, ref: 'Profile', required: true },
+    profileId: { type: Schema.Types.ObjectId, ref: 'Profile', required: true },
     providerMessageId: { type: String, required: true },
-    threadId:          { type: String, required: true },
-    subject:           { type: String, default: '' },
-    from:              { type: String, default: '' },
-    to:                { type: [String], default: [] },
-    date:              { type: Date, required: true },
-    snippet:           { type: String, default: '' },
-    bodyPlain:         { type: String, default: '' },
-    bodyHtml:          { type: String, default: '' },
-    tags:              { type: [String], default: [] },
-    isRead:            { type: Boolean, default: false },
+    messageId: { type: String, required: true },
+    inReplyTo: String,
+    references: [String],
+    threadKey: { type: String, required: true, index: true },
+    from: { name: String, address: { type: String, required: true } },
+    to: [{ name: String, address: String }],
+    cc: [{ name: String, address: String }],
+    bcc: [{ name: String, address: String }],
+    subject: String,
+    bodyText: String,
+    bodyHtml: String,
+    receivedAt: { type: Date, required: true },
+    tags: [String],
   },
   { timestamps: true }
 );
 
-// Idempotent re-sync — same message never stored twice
-MessageSchema.index({ profileId: 1, providerMessageId: 1 }, { unique: true });
+MessageSchema.index({ providerMessageId: 1, profileId: 1 }, { unique: true });
 
-// Full-text search over subject, body, sender
-MessageSchema.index({ subject: 'text', bodyPlain: 'text', from: 'text' });
+const Message = mongoose.model<IMessage>('Message', MessageSchema);
 
-export const Message = mongoose.model<IMessage>('Message', MessageSchema);
+export default Message;

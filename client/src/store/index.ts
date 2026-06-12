@@ -6,6 +6,7 @@ import { themeSlice } from "./themeSlice";
 import profileReducer from "./profileSlice";
 import mailReducer from "./mailSlice";
 import composeReducer from "./composeSlice";
+import authReducer from "./authSlice";
 
 const store = configureStore({
   reducer: {
@@ -14,6 +15,7 @@ const store = configureStore({
     theme: themeSlice.reducer,
     profiles: profileReducer,
     mail: mailReducer,
+    auth: authReducer,
     compose:  composeReducer,
   },
 });

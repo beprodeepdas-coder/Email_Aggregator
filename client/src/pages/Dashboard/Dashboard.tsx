@@ -1,40 +1,34 @@
-import { useState } from 'react';
-import styles from './Dashboard.module.css';
-import ProviderList from 'components/Dashboard/ProviderList';
-import ThreadList from 'components/Dashboard/ThreadList';
-import MessageDetail from 'components/Dashboard/MessageDetail';
+import { useEffect } from 'react';
+import { useAppDispatch } from 'store';
+import { fetchProfiles } from 'store/profileSlice';
+import ProviderColumn from 'components/providers/ProviderColumn';
+import ThreadColumn from 'components/threads/ThreadColumn';
+import MessageColumn from 'components/messages/MessagesColumn';
+
+const BORDER = '#334155';
 
 export default function Dashboard() {
-  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
-  const [selectedThreadId, setSelectedThreadId]   = useState<string | null>(null);
-  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+
+  useEffect(() => {
+    dispatch(fetchProfiles());
+  }, []);
 
   return (
-    <div className={styles.container}>
-      <div className={styles.column}>
-        <ProviderList
-          selectedProfileId={selectedProfileId}
-          onSelectProfile={(id) => {
-            setSelectedProfileId(id);
-            setSelectedThreadId(null);
-            setSelectedMessageId(null);
-          }}
-        />
+    <div style={{ display: 'flex', height: 'calc(100vh - 64px)', overflow: 'hidden', background: '#0f172a' }}>
+      {/* Accounts column */}
+      <div style={{ width: 220, flexShrink: 0, borderRight: `1px solid ${BORDER}`, overflowY: 'auto' }}>
+        <ProviderColumn />
       </div>
 
-      <div className={styles.column}>
-        <ThreadList
-          profileId={selectedProfileId}
-          selectedThreadId={selectedThreadId}
-          onSelectThread={(threadId, messageId) => {
-            setSelectedThreadId(threadId);
-            setSelectedMessageId(messageId);
-          }}
-        />
+      {/* Thread list column */}
+      <div style={{ width: 300, flexShrink: 0, borderRight: `1px solid ${BORDER}`, overflowY: 'auto' }}>
+        <ThreadColumn />
       </div>
 
-      <div className={styles.column}>
-        <MessageDetail messageId={selectedMessageId} />
+      {/* Message view column */}
+      <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+        <MessageColumn />
       </div>
     </div>
   );

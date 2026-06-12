@@ -1,51 +1,78 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { mailApi } from 'api/mail.api';
+import { api as apiClient} from 'api';
 
-export const fetchMessages = createAsyncThunk(
-  'mail/fetchMessages',
-  async (profileId: string) => {
-    const data = await mailApi.getMessages(profileId);
-    return data.messages;
-  }
-);
+export interface Address {
+  name?: string;
+  address: string;
+}
 
-export const fetchMessageById = createAsyncThunk(
-  'mail/fetchById',
-  async (messageId: string) => {
-    return await mailApi.getMessageById(messageId);
-  }
-);
+export interface Message {
+  _id: string;
+  messageId: string;
+  threadKey: string;
+  subject?: string;
+  from: Address;
+  to: Address[];
+  bodyText?: string;
+  bodyHtml?: string;
+  receivedAt: string;
+  tags: string[];
+}
 
 interface MailState {
-  messages: any[];
-  selectedMessage: any | null;
+  messages: Message[];
+  selectedThreadKey: string | null;
   loading: boolean;
   error: string | null;
 }
 
 const initialState: MailState = {
   messages: [],
-  selectedMessage: null,
+  selectedThreadKey: null,
   loading: false,
   error: null,
 };
+
+export const fetchMessages = createAsyncThunk(
+  'mail/fetchMessages',
+  async (profileId: string, { rejectWithValue }) => {
+    try {
+      const res = await apiClient.get(`/sync/${profileId}/messages`);
+      return res.data.messages as Message[];
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message ?? 'Failed to fetch messages');
+    }
+  }
+);
 
 const mailSlice = createSlice({
   name: 'mail',
   initialState,
   reducers: {
-    clearSelectedMessage: (s) => { s.selectedMessage = null; },
+    selectThread: (state, action) => {
+      state.selectedThreadKey = action.payload;
+    },
+    clearMessages: (state) => {
+      state.messages = [];
+      state.selectedThreadKey = null;
+    },
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchMessages.pending,      (s) => { s.loading = true; })
-      .addCase(fetchMessages.fulfilled,    (s, a) => { s.loading = false; s.messages = a.payload; })
-      .addCase(fetchMessages.rejected,     (s, a) => { s.loading = false; s.error = a.error.message ?? null; })
-      .addCase(fetchMessageById.pending,   (s) => { s.loading = true; })
-      .addCase(fetchMessageById.fulfilled, (s, a) => { s.loading = false; s.selectedMessage = a.payload; })
-      .addCase(fetchMessageById.rejected,  (s, a) => { s.loading = false; s.error = a.error.message ?? null; });
+      .addCase(fetchMessages.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchMessages.fulfilled, (state, action) => {
+        state.loading = false;
+        state.messages = action.payload;
+      })
+      .addCase(fetchMessages.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload as string;
+      });
   },
 });
 
-export const { clearSelectedMessage } = mailSlice.actions;
+export const { selectThread, clearMessages } = mailSlice.actions;
 export default mailSlice.reducer;

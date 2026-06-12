@@ -33,35 +33,56 @@ function refresh() {
       });
   });
 }
-api.interceptors.request.use(
-  (config) => {
-    const token = storedTokens.accessToken.getToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  },
-);
-api.interceptors.response.use(
-  (res: AxiosResponse) => {
-    return res;
-  },
-  async (err) => {
-    const originalRequest = err.config;
-    // Todo: instance check axios error or plain Error / Network error
-    if (err.response?.status === 401 && err.response.data.message === "Unauthorized" && !originalRequest._retry) {
-      originalRequest._retry = true;
-      const token = await refresh();
-      err.config.headers.Authorization = `Bearer ${token}`;
+// api.interceptors.request.use(
+//   (config) => {
+//     const token = storedTokens.accessToken.getToken();
+//     if (token) {
+//       config.headers.Authorization = `Bearer ${token}`;
+//     }
+//     return config;
+//   },
+//   (error) => {
+//     return Promise.reject(error);
+//   },
+// );
+// api.interceptors.response.use(
+//   (res: AxiosResponse) => {
+//     return res;
+//   },
+//   async (err) => {
+//     const originalRequest = err.config;
+//     // Todo: instance check axios error or plain Error / Network error
+//     if (err.response?.status === 401 && err.response.data.message === "Unauthorized" && !originalRequest._retry) {
+//       originalRequest._retry = true;
+//       const token = await refresh();
+//       err.config.headers.Authorization = `Bearer ${token}`;
 
-      return await api(originalRequest);
-    } else {
-      return Promise.reject(err);
+//       return await api(originalRequest);
+//     } else {
+//       return Promise.reject(err);
+//     }
+//   },
+// );
+
+// Attach JWT from localStorage on every request
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Global 401 handling — token expired or invalid
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token');
+      window.location.href = '/login';
     }
-  },
+    return Promise.reject(error);
+  }
 );
 
 export { api };
