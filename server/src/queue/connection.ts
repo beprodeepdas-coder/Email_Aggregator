@@ -3,7 +3,6 @@
 import amqp, { Connection, Channel, ChannelModel } from 'amqplib';
 import { QUEUES, DEAD_LETTER_QUEUES, EXCHANGES } from './queues';
 
-// 💡 FIXED: Track the raw model wrapper and the actual amqp interfaces natively
 let channelModel: ChannelModel | null = null;
 let connection: Connection | null = null;
 let channel: Channel | null = null;

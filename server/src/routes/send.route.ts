@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { authenticate } from '../middlewares/auth.middleware';
-import { sendMail } from '../controllers/send.controller';
+import { enqueueSendJob, sendMail } from '../controllers/send.controller';
 
 const router = Router();
 
@@ -19,7 +19,7 @@ router.post(
   '/',
   authenticate,
   upload.array('attachments', 10),
-  sendMail
+  enqueueSendJob
 );
 
 export default router;

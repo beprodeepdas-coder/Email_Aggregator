@@ -7,7 +7,7 @@ const router = Router();
 router.use(authenticate);
 
 router.post('/', syncController.syncAll);
-router.post('/:profileId', syncController.syncOne);
+router.post('/:profileId', syncController.enqueueSyncJob);
 router.get('/:profileId/messages', syncController.listMessages);
 
 export default router;
