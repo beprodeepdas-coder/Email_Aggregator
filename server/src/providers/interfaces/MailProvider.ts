@@ -13,8 +13,12 @@ export interface SendMailOptions {
   subject: string;
   bodyText?: string;
   bodyHtml?: string;
+  // Reply threading headers
   inReplyTo?: string;
   references?: string[];
+  // Gmail-specific: attach sent message to existing Gmail thread
+  // Ignored by ImapProvider
+  gmailThreadId?: string;
 }
 
 export interface MailProvider {

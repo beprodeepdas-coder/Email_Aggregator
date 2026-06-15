@@ -3,8 +3,9 @@ import { GenerateResponse } from "../utils/response.creator";
 import userRouter from "./user.route";
 import authRouter from "./auth.route";
 import profileRoutes from "./profile.route";
-import gmailAuthRouter from "./gmailAuth.route";
 import syncRouter from "./sync.route";
+import sendRouter from "./send.route";
+import searchRouter from "./search.route";
 
 const mainRouter: Router = Router();
 
@@ -14,6 +15,8 @@ mainRouter.use("/user", userRouter);
 mainRouter.use("/auth", authRouter); 
 mainRouter.use('/profiles', profileRoutes); 
 mainRouter.use('/sync', syncRouter);
+mainRouter.use('/send', sendRouter);
+mainRouter.use('/search', searchRouter);
 
 // 404 handler for undefined routes
 

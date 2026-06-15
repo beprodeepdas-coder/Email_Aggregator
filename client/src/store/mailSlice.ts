@@ -1,5 +1,5 @@
-import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { api as apiClient} from 'api';
+import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { api as apiClient } from "api";
 
 export interface Address {
   name?: string;
@@ -9,6 +9,8 @@ export interface Address {
 export interface Message {
   _id: string;
   messageId: string;
+  inReplyTo?: string;
+  references?: string[];
   threadKey: string;
   subject?: string;
   from: Address;
@@ -33,20 +35,17 @@ const initialState: MailState = {
   error: null,
 };
 
-export const fetchMessages = createAsyncThunk(
-  'mail/fetchMessages',
-  async (profileId: string, { rejectWithValue }) => {
-    try {
-      const res = await apiClient.get(`/sync/${profileId}/messages`);
-      return res.data.messages as Message[];
-    } catch (err: any) {
-      return rejectWithValue(err.response?.data?.message ?? 'Failed to fetch messages');
-    }
+export const fetchMessages = createAsyncThunk("mail/fetchMessages", async (profileId: string, { rejectWithValue }) => {
+  try {
+    const res = await apiClient.get(`/sync/${profileId}/messages`);
+    return res.data.messages as Message[];
+  } catch (err: any) {
+    return rejectWithValue(err.response?.data?.message ?? "Failed to fetch messages");
   }
-);
+});
 
 const mailSlice = createSlice({
-  name: 'mail',
+  name: "mail",
   initialState,
   reducers: {
     selectThread: (state, action) => {

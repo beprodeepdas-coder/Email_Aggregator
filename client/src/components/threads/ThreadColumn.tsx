@@ -1,6 +1,9 @@
-import { Spin, Typography, Badge } from 'antd';
+import { useRef } from 'react';
+import { Spin, Typography, Input } from 'antd';
+import { SearchOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { selectThread } from '../../store/mailSlice';
+import { searchMessages, clearSearch, setQuery } from '../../store/searchSlice';
 import { Message } from '../../store/mailSlice';
 
 const BORDER = '#334155';
@@ -22,12 +25,34 @@ export default function ThreadColumn() {
   const dispatch = useAppDispatch();
   const { messages, selectedThreadKey, loading } = useAppSelector((s) => s.mail);
   const selectedProfileId = useAppSelector((s) => s.profiles.selectedProfileId);
+  const { query, results, loading: searchLoading, isActive } = useAppSelector((s) => s.search);
+
+  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   if (!selectedProfileId) {
     return <EmptyState message="Select an account to view emails" />;
   }
 
-  if (loading) {
+  const handleSearchChange = (value: string) => {
+    dispatch(setQuery(value));
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    if (!value.trim()) return;
+
+    // Debounce — wait 400ms after user stops typing
+    searchTimeout.current = setTimeout(() => {
+      dispatch(searchMessages({ q: value.trim(), profileId: selectedProfileId }));
+    }, 400);
+  };
+
+  const handleClearSearch = () => {
+    dispatch(clearSearch());
+  };
+
+  // Decide which messages to show
+  const displayMessages = isActive ? results : messages;
+  const isLoading = isActive ? searchLoading : loading;
+
+  if (isLoading) {
     return (
       <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: BG, borderRight: `1px solid ${BORDER}` }}>
         <Spin />
@@ -35,11 +60,7 @@ export default function ThreadColumn() {
     );
   }
 
-  if (messages.length === 0) {
-    return <EmptyState message="No emails — try syncing" />;
-  }
-
-  const threadMap = groupByThread(messages);
+  const threadMap = groupByThread(displayMessages);
   const threads = Array.from(threadMap.entries())
     .map(([threadKey, msgs]) => ({
       threadKey,
@@ -54,38 +75,90 @@ export default function ThreadColumn() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: BG, borderRight: `1px solid ${BORDER}` }}>
-      <div style={{ padding: '14px 16px', borderBottom: `1px solid ${BORDER}` }}>
-        <Typography.Text
-          style={{ fontSize: 11, fontWeight: 600, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}
-        >
-          Inbox
-        </Typography.Text>
+      {/* Header */}
+      <div style={{ padding: '10px 12px', borderBottom: `1px solid ${BORDER}` }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <Typography.Text style={{ fontSize: 11, fontWeight: 600, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+            {isActive ? `Results for "${query}"` : 'Inbox'}
+          </Typography.Text>
+          {isActive && (
+            <CloseCircleOutlined
+              onClick={handleClearSearch}
+              style={{ color: '#64748b', cursor: 'pointer', fontSize: 14 }}
+            />
+          )}
+        </div>
+
+        {/* Inline search bar */}
+        <Input
+          size="small"
+          placeholder="Search in inbox..."
+          prefix={<SearchOutlined style={{ color: '#475569' }} />}
+          value={query}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          style={{
+            background: '#0f172a',
+            borderColor: '#334155',
+            color: '#f1f5f9',
+            fontSize: 12,
+          }}
+          allowClear
+          onClear={handleClearSearch}
+        />
       </div>
 
+      {/* Thread list */}
       <div style={{ flex: 1, overflowY: 'auto' }}>
-        {threads.map(({ threadKey, latest, count }) => (
-          <ThreadRow
-            key={threadKey}
-            message={latest}
-            messageCount={count}
-            selected={selectedThreadKey === threadKey}
-            onClick={() => dispatch(selectThread(threadKey))}
-          />
-        ))}
+        {threads.length === 0 ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120 }}>
+            <Typography.Text style={{ fontSize: 12, color: '#475569' }}>
+              {isActive ? 'No results found' : 'No emails — try syncing'}
+            </Typography.Text>
+          </div>
+        ) : (
+          threads.map(({ threadKey, latest, count }) => (
+            <ThreadRow
+              key={threadKey}
+              message={latest}
+              messageCount={count}
+              selected={selectedThreadKey === threadKey}
+              onClick={() => dispatch(selectThread(threadKey))}
+              highlight={isActive ? query : undefined}
+            />
+          ))
+        )}
       </div>
     </div>
   );
 }
 
 function ThreadRow({
-  message, messageCount, selected, onClick,
+  message, messageCount, selected, onClick, highlight,
 }: {
   message: Message;
   messageCount: number;
   selected: boolean;
   onClick: () => void;
+  highlight?: string;
 }) {
   const isUnread = message.tags.includes('unread');
+
+  const highlightText = (text: string, query?: string): React.ReactNode => {
+    if (!query) return text;
+    const idx = text.toLowerCase().indexOf(query.toLowerCase());
+    if (idx === -1) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <mark style={{ background: '#312e81', color: '#a5b4fc', borderRadius: 2, padding: '0 2px' }}>
+          {text.slice(idx, idx + query.length)}
+        </mark>
+        {text.slice(idx + query.length)}
+      </>
+    );
+  };
+
+  const senderName = message.from.name ?? message.from.address;
 
   return (
     <div
@@ -104,27 +177,14 @@ function ThreadRow({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
         <Typography.Text
           ellipsis
-          style={{
-            fontSize: 13,
-            fontWeight: isUnread ? 600 : 400,
-            color: isUnread ? '#f1f5f9' : '#cbd5e1',
-            flex: 1,
-            minWidth: 0,
-          }}
+          style={{ fontSize: 13, fontWeight: isUnread ? 600 : 400, color: isUnread ? '#f1f5f9' : '#cbd5e1', flex: 1, minWidth: 0 }}
         >
-          {message.from.name ?? message.from.address}
+          {highlightText(senderName, highlight)}
         </Typography.Text>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, marginLeft: 8 }}>
           {messageCount > 1 && (
-            <span style={{
-              fontSize: 10,
-              background: '#334155',
-              color: '#94a3b8',
-              borderRadius: 10,
-              padding: '1px 6px',
-              fontWeight: 500,
-            }}>
+            <span style={{ fontSize: 10, background: '#334155', color: '#94a3b8', borderRadius: 10, padding: '1px 6px', fontWeight: 500 }}>
               {messageCount}
             </span>
           )}
@@ -138,7 +198,7 @@ function ThreadRow({
         ellipsis
         style={{ fontSize: 12, color: isUnread ? '#94a3b8' : '#475569', display: 'block' }}
       >
-        {message.subject ?? '(no subject)'}
+        {highlightText(message.subject ?? '(no subject)', highlight)}
       </Typography.Text>
     </div>
   );

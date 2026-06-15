@@ -1,5 +1,5 @@
-import { Types } from "mongoose"
-import { RoleTypes } from "./dtos/user.dto"
+import { Types } from "mongoose";
+import { RoleTypes } from "./dtos/user.dto";
 
 declare global {
     namespace Express {

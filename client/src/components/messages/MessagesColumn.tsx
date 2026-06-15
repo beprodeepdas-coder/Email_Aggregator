@@ -1,16 +1,23 @@
-import { Typography, Tag } from 'antd';
-import { useAppSelector } from '../../store';
-import { Message } from '../../store/mailSlice';
+import { useState, useRef } from "react";
+import { Typography, Tag, Button, Tooltip } from "antd";
+import { ArrowLeftOutlined, EnterOutlined as ReplyOutlined, StarOutlined } from "@ant-design/icons";
+import { useAppSelector, useAppDispatch } from "../../store";
+import { Message } from "../../store/mailSlice";
+import { openReply } from "../../store/composeSlice";
 
-const BORDER = '#334155';
-const BG_PAGE = '#0f172a';
-const BG_CARD = '#1e293b';
+// Premium Gmail Dark Mode Palette
+const BORDER = "#334155";          // Subtle separator borders
+const BG_PAGE = "#1e293b";         // Deep charcoal main interface background
+const BG_CARD_UNREAD = "#2d2f31";  // Slightly lighter, high-visibility unread state
+const BG_CARD_READ = "#1e293b";    // Matches the page background for read threads
+const TEXT_PRIMARY = "#e3e3e3";    // High contrast white/gray for crisp legibility
+const TEXT_SECONDARY = "#c4c7c5";  // Muted gray for supporting metadata/labels
 
 export default function MessageColumn() {
   const { messages, selectedThreadKey } = useAppSelector((s) => s.mail);
 
   if (!selectedThreadKey) {
-    return <EmptyState message="Select a conversation" />;
+    return <EmptyState message="Select an item to read" />;
   }
 
   const thread = messages
@@ -21,116 +28,245 @@ export default function MessageColumn() {
     return <EmptyState message="No messages in thread" />;
   }
 
-  const subject = thread[0].subject ?? '(no subject)';
+  const subject = thread[0].subject ?? "(no subject)";
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: BG_PAGE }}>
-      {/* Thread header */}
-      <div style={{ padding: '16px 24px', borderBottom: `1px solid ${BORDER}`, flexShrink: 0, background: BG_CARD }}>
-        <Typography.Title
-          level={5}
-          ellipsis
-          style={{ margin: 0, color: '#f1f5f9' }}
-        >
-          {subject}
-        </Typography.Title>
-        <Typography.Text style={{ fontSize: 12, color: '#475569', marginTop: 2, display: 'block' }}>
-          {thread.length} message{thread.length !== 1 ? 's' : ''}
-        </Typography.Text>
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", background: BG_PAGE }}>
+      {/* Sticky Top Control & Subject Bar */}
+      <div 
+        style={{ 
+          padding: "12px 16px", 
+          borderBottom: `1px solid ${BORDER}`, 
+          flexShrink: 0, 
+          background: BG_PAGE,
+          display: "flex",
+          flexDirection: "column",
+          gap: 12
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "baseline", gap: 12, paddingLeft: 4 }}>
+          <Typography.Title level={4} style={{ margin: 0, color: TEXT_PRIMARY, fontWeight: 400, fontSize: 22 }}>
+            {subject}
+          </Typography.Title>
+          <Tag color="default" style={{ background: "#333537", border: "none", borderRadius: 4, color: TEXT_SECONDARY, fontSize: 11 }}>
+            Inbox
+          </Tag>
+        </div>
       </div>
 
-      {/* Messages */}
-      <div style={{ flex: 1, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {thread.map((message) => (
-          <MessageCard key={message._id} message={message} />
-        ))}
+      {/* Messages Scroll Container */}
+      <div
+        style={{ flex: 1, overflowY: "auto", padding: "0 16px 24px 16px", display: "flex", flexDirection: "column" }}
+      >
+        {thread.map((message, index) => {
+          const isLastMessage = index === thread.length - 1;
+          return (
+            <MessageCard 
+              key={message._id} 
+              message={message} 
+              defaultExpanded={isLastMessage || message.tags.includes("unread")} 
+            />
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function MessageCard({ message }: { message: Message }) {
+function MessageCard({ message, defaultExpanded }: { message: Message; defaultExpanded: boolean }) {
+  const dispatch = useAppDispatch();
+  const selectedProfileId = useAppSelector((s) => s.profiles.selectedProfileId);
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const handleReply = (e: React.MouseEvent) => {
+    e.stopPropagation(); // Avoids triggering card toggle when clicking reply
+    const originalSubject = message.subject ?? "";
+    const reSubject = originalSubject.toLowerCase().startsWith("re:") ? originalSubject : `Re: ${originalSubject}`;
+    const existingRefs = message.references ?? [];
+    const newReferences = [...existingRefs, message.messageId].filter(Boolean);
+
+    dispatch(
+      openReply({
+        inReplyTo: message.messageId,
+        references: newReferences,
+        to: message.from.address,
+        subject: reSubject,
+        profileId: selectedProfileId ?? "",
+      }),
+    );
+  };
+
+  // Automatically scales the rendering iframe window to prevent duplicate nested scrollbars
+  const handleIframeLoad = () => {
+    if (iframeRef.current && iframeRef.current.contentWindow) {
+      const body = iframeRef.current.contentWindow.document.body;
+      if (body) {
+        iframeRef.current.style.height = `${body.scrollHeight + 20}px`;
+      }
+    }
+  };
+
+  const cleanSnippet = message.bodyText ? message.bodyText.substring(0, 80).replace(/\s+/g, " ") : "(No content)";
+  const senderDisplayName = message.from.name || message.from.address.split("@")[0];
+
   return (
-    <div style={{
-      background: BG_CARD,
-      borderRadius: 0,
-      border: `1px solid ${BORDER}`,
-      overflow: 'hidden',
-    }}>
-      {/* Message meta */}
-      <div style={{
-        padding: '12px 16px',
+    <div 
+      style={{ 
         borderBottom: `1px solid ${BORDER}`,
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'space-between',
-        gap: 16,
-      }}>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <Typography.Text
-            strong
-            ellipsis
-            style={{ display: 'block', fontSize: 13, color: '#e2e8f0' }}
-          >
-            {message.from.name
-              ? `${message.from.name} <${message.from.address}>`
-              : message.from.address}
-          </Typography.Text>
-          <Typography.Text
-            ellipsis
-            style={{ fontSize: 12, color: '#475569', display: 'block', marginTop: 2 }}
-          >
-            To: {message.to.map((t) => t.address).join(', ')}
-          </Typography.Text>
+        background: message.tags.includes("unread") && !isExpanded ? BG_CARD_UNREAD : BG_CARD_READ,
+        transition: "background 0.15s ease"
+      }}
+    >
+      {/* ─── COLLAPSED HEADER VIEW ─── */}
+      {!isExpanded ? (
+        <div
+          onClick={() => setIsExpanded(true)}
+          style={{
+            padding: "14px 8px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            cursor: "pointer",
+            gap: 16
+          }}
+        >
+          <div style={{ minWidth: 0, flex: 1, display: "flex", alignItems: "center", gap: 24 }}>
+            <Typography.Text strong={message.tags.includes("unread")} style={{ width: 180, flexShrink: 0, fontSize: 14, color: TEXT_PRIMARY }} ellipsis>
+              {senderDisplayName}
+            </Typography.Text>
+            <Typography.Text style={{ fontSize: 13, color: TEXT_SECONDARY }} ellipsis>
+              {cleanSnippet}...
+            </Typography.Text>
+          </div>
+          
+          <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 12 }}>
+            <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY, whiteSpace: "nowrap" }}>
+              {new Date(message.receivedAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+            </Typography.Text>
+          </div>
         </div>
-
-        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-          <Typography.Text style={{ fontSize: 12, color: '#475569', whiteSpace: 'nowrap' }}>
-            {new Date(message.receivedAt).toLocaleString([], {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </Typography.Text>
-          {message.tags.includes('unread') && (
-            <Tag color="blue" style={{ fontSize: 10, margin: 0, lineHeight: '8px' }}>Unread</Tag>
-          )}
-        </div>
-      </div>
-
-      {/* Body */}
-      <div style={{ padding: '8px' }}>
-        {message.bodyHtml ? (
-          <iframe
-            srcDoc={message.bodyHtml}
-            style={{ width: '100%', height: '100%', minHeight: 300, border: 'none', borderRadius: 0, background: '#fff' }}
-            sandbox="allow-same-origin"
-            title="Email body"
-          />
-        ) : (
-          <Typography.Paragraph
-            style={{
-              fontSize: 13,
-              color: '#94a3b8',
-              whiteSpace: 'pre-wrap',
-              margin: 0,
-              lineHeight: 1.7,
-              fontFamily: 'inherit',
-            }}
+      ) : (
+        /* ─── EXPANDED FULL VIEW ─── */
+        <div style={{ padding: "20px 8px 16px 8px" }}>
+          {/* Header metadata row */}
+          <div 
+            onClick={() => setIsExpanded(false)}
+            style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, cursor: "pointer" }}
           >
-            {message.bodyText ?? '(empty)'}
-          </Typography.Paragraph>
-        )}
-      </div>
+            <div style={{ minWidth: 0, flex: 1, display: "flex", gap: 12 }}>
+              <div style={{ width: 40, height: 40, borderRadius: "50%", background: "#004b93", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <span style={{ color: "#e3e3e3", fontWeight: 500, fontSize: 16 }}>
+                  {senderDisplayName.charAt(0).toUpperCase()}
+                </span>
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                  <Typography.Text strong style={{ fontSize: 14, color: TEXT_PRIMARY }}>
+                    {message.from.name || senderDisplayName}
+                  </Typography.Text>
+                  <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY }}>
+                    {`<${message.from.address}>`}
+                  </Typography.Text>
+                </div>
+                <Typography.Text ellipsis style={{ fontSize: 12, color: TEXT_SECONDARY, display: "block", marginTop: 2 }}>
+                  to {message.to.map((t) => t.address).join(", ")}
+                </Typography.Text>
+              </div>
+            </div>
+
+            {/* Top Right Action items per email line block */}
+            <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }} onClick={(e) => e.stopPropagation()}>
+              <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY, marginRight: 8 }}>
+                {new Date(message.receivedAt).toLocaleString([], {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </Typography.Text>
+              <Button type="text" shape="circle" icon={<StarOutlined style={{ color: TEXT_SECONDARY }} />} />
+              <Tooltip title="Reply">
+                <Button type="text" shape="circle" icon={<ReplyOutlined style={{ color: TEXT_SECONDARY }} />} onClick={handleReply} />
+              </Tooltip>
+            </div>
+          </div>
+
+          {/* Core Body Container */}
+          <div style={{ padding: "24px 0 16px 52px" }}>
+            {message.bodyHtml ? (
+              <iframe
+                ref={iframeRef}
+                srcDoc={`
+                  <html>
+                    <head>
+                      <style>
+                        body { 
+                          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+                          font-size: 14px; 
+                          color: ${TEXT_PRIMARY}; 
+                          background-color: transparent;
+                          line-height: 1.6; 
+                          margin: 0; 
+                          padding: 0; 
+                        }
+                        @media (prefers-color-scheme: dark) {
+                          body { color: ${TEXT_PRIMARY}; }
+                        }
+                      </style>
+                    </head>
+                    <body>${message.bodyHtml}</body>
+                  </html>
+                `}
+                onLoad={handleIframeLoad}
+                style={{ width: "100%", border: "none", background: "transparent" }}
+                sandbox="allow-same-origin"
+                title="Email body"
+              />
+            ) : (
+              <Typography.Paragraph
+                style={{
+                  fontSize: 14,
+                  color: TEXT_PRIMARY,
+                  whiteSpace: "pre-wrap",
+                  margin: 0,
+                  lineHeight: 1.6,
+                }}
+              >
+                {message.bodyText ?? "(empty)"}
+              </Typography.Paragraph>
+            )}
+          </div>
+
+          {/* Action Row at base of expanded view */}
+          <div style={{ paddingLeft: 52, marginTop: 8 }}>
+            <Button 
+              icon={<ReplyOutlined />} 
+              onClick={handleReply} 
+              style={{ 
+                borderRadius: 100, 
+                backgroundColor: "transparent",
+                borderColor: BORDER, 
+                color: TEXT_PRIMARY, 
+                fontWeight: 500,
+                padding: "0 24px",
+                height: 36
+              }}
+            >
+              Reply
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 function EmptyState({ message }: { message: string }) {
   return (
-    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: BG_PAGE }}>
-      <Typography.Text style={{ fontSize: 13, color: '#475569' }}>{message}</Typography.Text>
+    <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: BG_PAGE }}>
+      <Typography.Text style={{ fontSize: 14, color: TEXT_SECONDARY }}>{message}</Typography.Text>
     </div>
   );
 }

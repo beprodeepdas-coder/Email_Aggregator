@@ -1,5 +1,6 @@
-import { Button, Flex, Layout, Menu, Typography, Avatar } from "antd";
-import { useState, useEffect } from "react";
+import { Button, Flex, Layout, Menu, Typography, Avatar, Input } from "antd";
+import { useState, useEffect, useRef } from "react";
+import { SearchOutlined } from "@ant-design/icons";
 import {
   TbLayoutSidebarLeftCollapse,
   TbLayoutSidebarLeftExpand,
@@ -16,6 +17,7 @@ import { openCompose } from "store/composeSlice";
 import { logout } from "store/authSlice";
 import { fetchProfiles } from "store/profileSlice";
 import { useAppSelector, useAppDispatch } from "store";
+import { searchMessages, clearSearch, setQuery } from "store/searchSlice";
 import ComposeModal from "components/Compose/ComposeModal";
 
 function parseBoolean(str: string) {
@@ -32,10 +34,14 @@ function DashboardLayout() {
   const dispatch = useAppDispatch();
 
   const user = useAppSelector((s) => s.auth.user);
+  const selectedProfileId = useAppSelector((s) => s.profiles.selectedProfileId);
+  const { query } = useAppSelector((s) => s.search);
 
   const [sidebarClosed, setSidebarClosed] = useState(
     parseBoolean(storedTokens.sidebarClosed.getToken() ?? "false")
   );
+
+  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function handleSidebarClose(collapse: boolean) {
     storedTokens.sidebarClosed.setToken(String(collapse));
@@ -54,8 +60,25 @@ function DashboardLayout() {
     }
   }, [search]);
 
-  const selectedKey = "/" + pathname.split("/").slice(1, 3).join("/");
+  const handleGlobalSearch = (value: string) => {
+    dispatch(setQuery(value));
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
 
+    if (!value.trim() || !selectedProfileId) {
+      dispatch(clearSearch());
+      return;
+    }
+
+    searchTimeout.current = setTimeout(() => {
+      dispatch(searchMessages({ q: value.trim(), profileId: selectedProfileId }));
+      // Navigate to mails if not already there
+      if (!pathname.includes('/mails')) {
+        navigate('/dashboard/mails');
+      }
+    }, 400);
+  };
+
+  const selectedKey = "/" + pathname.split("/").slice(1, 3).join("/");
   const userInitial = user?.email?.[0]?.toUpperCase() ?? "U";
 
   return (
@@ -69,11 +92,7 @@ function DashboardLayout() {
         width={220}
         trigger={
           <div style={{ color: "#64748b", fontSize: 18 }}>
-            {sidebarClosed ? (
-              <TbLayoutSidebarLeftExpand />
-            ) : (
-              <TbLayoutSidebarLeftCollapse />
-            )}
+            {sidebarClosed ? <TbLayoutSidebarLeftExpand /> : <TbLayoutSidebarLeftCollapse />}
           </div>
         }
         style={{
@@ -99,11 +118,7 @@ function DashboardLayout() {
             marginBottom: 8,
           }}
         >
-          <img
-            style={{ height: 24, width: 24, flexShrink: 0 }}
-            src={PROJECT_INFO.logo}
-            alt="Logo"
-          />
+          <img style={{ height: 24, width: 24, flexShrink: 0 }} src={PROJECT_INFO.logo} alt="Logo" />
           {!sidebarClosed && (
             <Typography.Text strong style={{ color: "#f1f5f9", fontSize: 14 }}>
               {PROJECT_INFO.name}
@@ -117,11 +132,7 @@ function DashboardLayout() {
             type="primary"
             icon={<TbEdit />}
             onClick={() => dispatch(openCompose())}
-            style={{
-              width: "100%",
-              fontWeight: 500,
-              justifyContent: sidebarClosed ? "center" : "flex-start",
-            }}
+            style={{ width: "100%", fontWeight: 500, justifyContent: sidebarClosed ? "center" : "flex-start" }}
           >
             {sidebarClosed ? null : "Compose"}
           </Button>
@@ -134,21 +145,9 @@ function DashboardLayout() {
           selectedKeys={[selectedKey]}
           style={{ background: SIDEBAR_BG, border: "none", marginTop: 4 }}
           items={[
-            {
-              key: "/dashboard/mails",
-              icon: <TbMail size={16} />,
-              label: <Link to="/dashboard/mails">Mails</Link>,
-            },
-            {
-              key: "/dashboard/profiles",
-              icon: <TbUsers size={16} />,
-              label: <Link to="/dashboard/profiles">Profiles</Link>,
-            },
-            {
-              key: "/dashboard/activities",
-              icon: <TbActivity size={16} />,
-              label: <Link to="/dashboard/activities">Activities</Link>,
-            },
+            { key: "/dashboard/mails", icon: <TbMail size={16} />, label: <Link to="/dashboard/mails">Mails</Link> },
+            { key: "/dashboard/profiles", icon: <TbUsers size={16} />, label: <Link to="/dashboard/profiles">Profiles</Link> },
+            { key: "/dashboard/activities", icon: <TbActivity size={16} />, label: <Link to="/dashboard/activities">Activities</Link> },
           ]}
         />
       </Layout.Sider>
@@ -175,24 +174,38 @@ function DashboardLayout() {
             background: HEADER_BG,
             borderBottom: `1px solid ${BORDER_COLOR}`,
             height: PROJECT_INFO.layout.headerHeight,
+            gap: 16,
           }}
         >
-          <Typography.Text strong style={{ color: "#f1f5f9", fontSize: 15 }}>
+          <Typography.Text strong style={{ color: "#f1f5f9", fontSize: 15, flexShrink: 0 }}>
             {toTitleCase(pathname.split("/")?.slice(-1)[0])}
           </Typography.Text>
 
-          <Flex align="center" gap={12}>
+          {/* Global search — only shown on mails page */}
+          {pathname.includes('/mails') && (
+            <Input
+              placeholder={selectedProfileId ? "Search emails..." : "Select a profile to search"}
+              prefix={<SearchOutlined style={{ color: '#475569' }} />}
+              value={query}
+              onChange={(e) => handleGlobalSearch(e.target.value)}
+              disabled={!selectedProfileId}
+              allowClear
+              onClear={() => dispatch(clearSearch())}
+              style={{
+                maxWidth: 360,
+                background: '#0f172a',
+                borderColor: '#334155',
+                color: '#f1f5f9',
+              }}
+            />
+          )}
+
+          <Flex align="center" gap={12} style={{ flexShrink: 0 }}>
             {user?.email && (
               <Flex align="center" gap={8}>
                 <Avatar
                   size={28}
-                  style={{
-                    background: "#312e81",
-                    color: "#a5b4fc",
-                    fontSize: 12,
-                    fontWeight: 600,
-                    flexShrink: 0,
-                  }}
+                  style={{ background: "#312e81", color: "#a5b4fc", fontSize: 12, fontWeight: 600, flexShrink: 0 }}
                 >
                   {userInitial}
                 </Avatar>
@@ -203,11 +216,7 @@ function DashboardLayout() {
             )}
             <Button
               size="small"
-              style={{
-                borderColor: "#334155",
-                color: "#94a3b8",
-                background: "transparent",
-              }}
+              style={{ borderColor: "#334155", color: "#94a3b8", background: "transparent" }}
               onClick={() => {
                 dispatch(logout());
                 navigate("/", { replace: true });
@@ -218,7 +227,6 @@ function DashboardLayout() {
           </Flex>
         </Layout.Header>
 
-        {/* Content */}
         <Layout.Content style={{ overflow: "auto" }}>
           <Outlet />
         </Layout.Content>

@@ -7,6 +7,7 @@ import profileReducer from "./profileSlice";
 import mailReducer from "./mailSlice";
 import composeReducer from "./composeSlice";
 import authReducer from "./authSlice";
+import searchReducer from "./searchSlice";
 
 const store = configureStore({
   reducer: {
@@ -17,6 +18,7 @@ const store = configureStore({
     mail: mailReducer,
     auth: authReducer,
     compose:  composeReducer,
+    search: searchReducer,
   },
 });
 export default store;
