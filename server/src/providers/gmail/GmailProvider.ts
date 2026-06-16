@@ -3,6 +3,7 @@ import {
     FetchAttachmentOptions,
     MailProvider,
     SendMailOptions,
+    SyncOptions,
     SyncResult,
 } from "../interfaces/MailProvider";
 import { resolveThreadKey } from "../../services/ThreadResolver";
@@ -44,12 +45,12 @@ export class GmailProvider implements MailProvider {
         await gmail.users.getProfile({ userId: "me" });
     }
 
-    async syncMessages(maxResults = 50): Promise<SyncResult> {
+    async syncMessages(options?: SyncOptions): Promise<SyncResult> {
         const gmail = google.gmail({ version: "v1", auth: this.auth });
 
         const listRes = await gmail.users.messages.list({
             userId: "me",
-            maxResults,
+            maxResults: 50,
         });
 
         const messageIds = listRes.data.messages ?? [];

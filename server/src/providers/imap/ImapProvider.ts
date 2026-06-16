@@ -1,5 +1,4 @@
 // src/providers/imap/ImapProvider.ts
-
 import { ImapFlow, ImapFlowOptions, FetchMessageObject } from "imapflow";
 import {
     simpleParser,
@@ -19,11 +18,11 @@ import {
     SendMailOptions,
     SyncResult,
     FetchAttachmentOptions,
+    SyncOptions,
 } from "../interfaces/MailProvider";
 import { resolveThreadKey } from "../../services/ThreadResolver";
 import { decryptAppPassword } from "../../utils/encryption";
 import { AttachmentService, ONE_MB } from "../../services/AttachmentService";
-import { attachmentRepository } from "../../repositories/attachment.repo";
 import { publishAttachmentJob } from "../../queue/publisher";
 
 const DEFAULT_SYNC_DAYS = 90;
@@ -40,8 +39,6 @@ export class ImapProvider implements MailProvider {
         this.profile = profile;
     }
 
-    // ─── Public Interface ────────────────────────────────────────────────────
-
     async verifyConnection(): Promise<void> {
         const client = this.buildClient();
         try {
@@ -50,17 +47,21 @@ export class ImapProvider implements MailProvider {
             await client.logout().catch(() => {});
         }
     }
-
-    async syncMessages(): Promise<SyncResult> {
+    
+    async syncMessages(options?: SyncOptions): Promise<SyncResult> {
         const client = this.buildClient();
         let synced = 0;
         let failed = 0;
         const errors: string[] = [];
 
         const mailboxes = ["INBOX", "Sent", "[Gmail]/Sent Mail"];
+        const profileId = this.profile._id;
 
         try {
             await client.connect();
+
+            // Construct search filters conditionally
+            const searchCriteria = this.buildSearchCriteria(options);
 
             for (const mailbox of mailboxes) {
                 try {
@@ -69,13 +70,41 @@ export class ImapProvider implements MailProvider {
                     continue;
                 }
 
-                const since = this.getSinceDate();
-                const uids = await client.search({ since }, { uid: true });
-                if (!uids || uids.length === 0) continue;
+                // Query for target identifiers within range limits
+                const remoteUids = await client.search(searchCriteria, {
+                    uid: true,
+                });
+                if (!remoteUids || remoteUids.length === 0) continue;
+
+                // ── IDEMPOTENCY FILTER ──────────────────────────────────────
+                // Avoid reprocessing emails that were already captured during the initial 90-day sync
+                const providerMessageIds = remoteUids.map(
+                    (uid) => `${mailbox}:${uid}`
+                );
+                const existingMessages = await Message.find(
+                    {
+                        profileId,
+                        providerMessageId: { $in: providerMessageIds },
+                    },
+                    { providerMessageId: 1 }
+                ).lean();
+
+                const existingUidsSet = new Set(
+                    existingMessages.map((m) =>
+                        Number(m.providerMessageId.split(":")[1])
+                    )
+                );
+
+                // Filter down to process only missing items
+                const uidsToFetch = remoteUids.filter(
+                    (uid) => !existingUidsSet.has(uid)
+                );
+                if (uidsToFetch.length === 0) continue;
+                // ────────────────────────────────────────────────────────────
 
                 const BATCH_SIZE = 25;
-                for (let i = 0; i < uids.length; i += BATCH_SIZE) {
-                    const batch = uids.slice(i, i + BATCH_SIZE);
+                for (let i = 0; i < uidsToFetch.length; i += BATCH_SIZE) {
+                    const batch = uidsToFetch.slice(i, i + BATCH_SIZE);
                     const results = await this.fetchBatch(client, batch);
 
                     for (const result of results) {
@@ -107,15 +136,12 @@ export class ImapProvider implements MailProvider {
     }
 
     async sendMail(options: SendMailOptions): Promise<{ messageId: string }> {
-        if (!this.profile.smtpConfig) {
+        if (!this.profile.smtpConfig)
             throw new Error(`Profile ${this.profile._id} has no smtpConfig`);
-        }
-        if (!this.profile.appPassword) {
+        if (!this.profile.appPassword)
             throw new Error(`Profile ${this.profile._id} has no appPassword`);
-        }
 
         const decrypted = decryptAppPassword(this.profile.appPassword);
-
         const transporter = nodemailer.createTransport({
             host: this.profile.smtpConfig.host,
             port: this.profile.smtpConfig.port,
@@ -161,20 +187,7 @@ export class ImapProvider implements MailProvider {
         }
     }
 
-    /**
-     * Fetches raw attachment bytes for a pending_fetch attachment.
-     * Called by attachmentJob after sync has stored metadata only.
-     *
-     * IMAP approach: re-open the mailbox, fetch the specific part by UID.
-     * mailparser already gave us the full source during sync, so for IMAP
-     * we re-fetch the message source and re-parse to extract the attachment.
-     *
-     * [Inference] This is the simplest correct approach for IMAP. A more
-     * optimised version would use IMAP BODYSTRUCTURE to fetch only the
-     * attachment part, but that requires significant additional complexity.
-     */
     async fetchAttachment(options: FetchAttachmentOptions): Promise<Buffer> {
-        // providerMessageId is stored as "{mailbox}:{uid}"
         const [mailbox, uidStr] = options.providerMessageId.split(":");
         const uid = Number(uidStr);
 
@@ -198,13 +211,10 @@ export class ImapProvider implements MailProvider {
                 messages.push(msg);
             }
 
-            if (!messages[0]?.source) {
+            if (!messages[0]?.source)
                 throw new Error(`Message UID ${uid} not found in ${mailbox}`);
-            }
 
             const parsed = await simpleParser(messages[0].source);
-
-            // Find the matching attachment by filename or contentId
             const match = parsed.attachments.find(
                 (a) =>
                     a.filename === options.filename ||
@@ -226,16 +236,13 @@ export class ImapProvider implements MailProvider {
     // ─── Private Helpers ─────────────────────────────────────────────────────
 
     private buildClient(): ImapFlow {
-        if (!this.profile.imapConfig) {
+        if (!this.profile.imapConfig)
             throw new Error(`Profile ${this.profile._id} has no imapConfig`);
-        }
-        if (!this.profile.appPassword) {
+        if (!this.profile.appPassword)
             throw new Error(`Profile ${this.profile._id} has no appPassword`);
-        }
 
         const decrypted = decryptAppPassword(this.profile.appPassword);
-
-        const options: ImapFlowOptions = {
+        return new ImapFlow({
             host: this.profile.imapConfig.host,
             port: Number(this.profile.imapConfig.port),
             secure:
@@ -247,16 +254,37 @@ export class ImapProvider implements MailProvider {
             greetingTimeout: 5000,
             socketTimeout: 15000,
             logger: false,
-        };
-
-        return new ImapFlow(options);
+        });
     }
 
-    private getSinceDate(): Date {
-        const days = (this.profile as any).syncDays ?? DEFAULT_SYNC_DAYS;
-        const since = new Date();
-        since.setDate(since.getDate() - days);
-        return since;
+    /**
+     * Builds IMAP search criteria object dynamically.
+     * Integrates fallback defaults for standard profile creation workflows.
+     */
+    private buildSearchCriteria(options?: SyncOptions) {
+        const criteria: any = {};
+
+        // 1. Setup lower bounds (Since)
+        if (options?.fromDate) {
+            criteria.since = new Date(options.fromDate);
+        } else {
+            // Default 90 days configuration flow
+            const days = (this.profile as any).syncDays ?? DEFAULT_SYNC_DAYS;
+            const defaultSince = new Date();
+            defaultSince.setDate(defaultSince.getDate() - days);
+            criteria.since = defaultSince;
+        }
+
+        // 2. Setup upper bounds (Before)
+        if (options?.toDate) {
+            const endDate = new Date(options.toDate);
+            // IMAP "before" date criteria matches values *strictly* before day X.
+            // We bump it up by 1 full day to include messages from the final custom day.
+            endDate.setDate(endDate.getDate() + 1);
+            criteria.before = endDate;
+        }
+
+        return criteria;
     }
 
     private async fetchBatch(
@@ -279,12 +307,10 @@ export class ImapProvider implements MailProvider {
         raw: FetchMessageObject,
         mailbox: string
     ): Promise<void> {
-        if (!raw.source) {
+        if (!raw.source)
             throw new Error("Message source missing — cannot parse");
-        }
 
         const parsed = await this.parseRawMessage(raw.source);
-
         const messageId = this.extractMessageId(parsed);
         const inReplyTo = this.extractInReplyTo(parsed);
         const references = this.extractReferences(parsed);
@@ -300,7 +326,6 @@ export class ImapProvider implements MailProvider {
         if (mailbox.toLowerCase().includes("sent")) tags.push("sent");
         else tags.push("inbox");
 
-        // Upsert message — returns the saved doc (new: true) so we have its _id
         const savedMessage = await Message.findOneAndUpdate(
             { profileId, providerMessageId },
             {
@@ -324,13 +349,10 @@ export class ImapProvider implements MailProvider {
             { upsert: true, new: true }
         );
 
-        if (!savedMessage) {
+        if (!savedMessage)
             throw new Error(`Failed to upsert message ${providerMessageId}`);
-        }
-
         const messageObjectId = savedMessage._id as mongoose.Types.ObjectId;
 
-        // ── Thread upsert (unchanged) ──────────────────────────────────────
         await Thread.findOneAndUpdate(
             { threadKey, profileId },
             {
@@ -346,7 +368,6 @@ export class ImapProvider implements MailProvider {
             { upsert: true, new: false }
         );
 
-        // ── Attachment processing ──────────────────────────────────────────
         if (parsed.attachments && parsed.attachments.length > 0) {
             await this.processAttachments(
                 parsed.attachments,
@@ -357,13 +378,6 @@ export class ImapProvider implements MailProvider {
         }
     }
 
-    /**
-     * Processes all attachments on a parsed message.
-     *
-     * Policy (from PRD §4):
-     *   - Inline (cid:) attachments + size < 1 MB  → write to disk now (stored_inline)
-     *   - size >= 1 MB                              → metadata only + enqueue job
-     */
     private async processAttachments(
         attachments: MailparserAttachment[],
         profileId: mongoose.Types.ObjectId,
@@ -379,11 +393,9 @@ export class ImapProvider implements MailProvider {
             const disposition: "attachment" | "inline" = isInline
                 ? "inline"
                 : "attachment";
-
             const shouldStoreNow = size < ONE_MB;
 
             if (shouldStoreNow && att.content) {
-                // Small or inline — write to disk during sync
                 try {
                     await AttachmentService.storeInline({
                         buffer: att.content,
@@ -396,7 +408,6 @@ export class ImapProvider implements MailProvider {
                         contentId,
                     });
                 } catch (err) {
-                    // Don't fail the whole message sync over one attachment
                     console.error(
                         `[ImapProvider] Failed to store inline attachment "${filename}": ${
                             err instanceof Error ? err.message : String(err)
@@ -404,7 +415,6 @@ export class ImapProvider implements MailProvider {
                     );
                 }
             } else {
-                // Large — register metadata and enqueue fetch job
                 try {
                     const attachmentDoc =
                         await AttachmentService.registerPendingFetch({
@@ -465,17 +475,15 @@ export class ImapProvider implements MailProvider {
     private extractReferences(parsed: ParsedMail): string[] {
         const raw = (parsed as any).references;
         if (!raw) return [];
-
         const list: string[] = Array.isArray(raw) ? raw : raw.split(/\s+/);
-
         return list
             .flatMap((r: string) => {
                 const trimmed = r.replace(/[<>]/g, "").trim();
                 if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
                     try {
-                        const parsed = JSON.parse(trimmed);
-                        if (Array.isArray(parsed)) {
-                            return parsed
+                        const parsedArray = JSON.parse(trimmed);
+                        if (Array.isArray(parsedArray)) {
+                            return parsedArray
                                 .map((s: string) =>
                                     s.replace(/[<>]/g, "").trim()
                                 )

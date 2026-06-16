@@ -6,6 +6,11 @@ export interface SyncResult {
     errors?: string[];
 }
 
+export interface SyncOptions {
+    fromDate?: string | Date;
+    toDate?: string | Date;
+}
+
 export interface SendMailOptions {
     to: string[];
     cc?: string[];
@@ -34,7 +39,7 @@ export interface FetchAttachmentOptions {
 }
 
 export interface MailProvider {
-    syncMessages(): Promise<SyncResult>;
+    syncMessages(options?: SyncOptions): Promise<SyncResult>;
     sendMail(options: SendMailOptions): Promise<{ messageId: string }>;
     verifyConnection(): Promise<void>;
     fetchAttachment(options: FetchAttachmentOptions): Promise<Buffer>;

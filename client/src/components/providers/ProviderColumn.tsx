@@ -1,6 +1,7 @@
+// providerColumn.tsx
 import { useState } from 'react';
-import { Avatar, Button, Tooltip, Typography, Spin, Empty } from 'antd';
-import { SyncOutlined, DeleteOutlined } from '@ant-design/icons';
+import { Avatar, Button, Tooltip, Typography, Spin, Empty, Modal, DatePicker, message } from 'antd';
+import { SyncOutlined, DeleteOutlined, CalendarOutlined } from '@ant-design/icons';
 import { TbMail } from 'react-icons/tb';
 import { useAppDispatch, useAppSelector } from '../../store';
 import {
@@ -11,7 +12,6 @@ import {
   fetchProfiles,
 } from '../../store/profileSlice';
 import { fetchMessages, clearMessages } from '../../store/mailSlice';
-import { Profile } from '../../store/profileSlice';
 import AddImapModal from './AddImapModal';
 
 const BORDER = '#334155';
@@ -23,6 +23,11 @@ export default function ProviderColumn() {
   const dispatch = useAppDispatch();
   const { profiles, selectedProfileId, syncingId } = useAppSelector((s) => s.profiles);
   const [showImapModal, setShowImapModal] = useState(false);
+  
+  // Custom Date Sync States
+  const [showSyncModal, setShowSyncModal] = useState(false);
+  const [dateRange, setDateRange] = useState<[any, any] | null>(null);
+  const [isSubmittingSync, setIsSubmittingSync] = useState(false);
 
   const handleSelectProfile = (profileId: string) => {
     dispatch(selectProfile(profileId));
@@ -37,11 +42,47 @@ export default function ProviderColumn() {
     }
   };
 
+  // Standard Icon Button Sync (Defaults to last 90 days parameterless)
   const handleSync = async (e: React.MouseEvent, profileId: string) => {
     e.stopPropagation();
-    await dispatch(syncProfile(profileId));
+    await dispatch(syncProfile({ profileId }));
     if (selectedProfileId === profileId) {
       dispatch(fetchMessages(profileId));
+    }
+  };
+
+  // Custom Target Sync via Date Modal Window
+  const handleCustomRangeSync = async () => {
+    if (!selectedProfileId) {
+      message.error('Please select an account from the list first');
+      return;
+    }
+    if (!dateRange || !dateRange[0] || !dateRange[1]) {
+      message.error('Please select a date range');
+      return;
+    }
+
+    const fromDate = dateRange[0].format('YYYY-MM-DD');
+    const toDate = dateRange[1].format('YYYY-MM-DD');
+
+    setIsSubmittingSync(true);
+    try {
+      await dispatch(syncProfile({ 
+        profileId: selectedProfileId, 
+        fromDate, 
+        toDate 
+      })).unwrap();
+      
+      message.success(`Sync job queued for range: ${fromDate} to ${toDate}`);
+      setShowSyncModal(false);
+      setDateRange(null);
+      
+      // Refresh current message list window
+      dispatch(fetchMessages(selectedProfileId));
+    } catch (err: any) {
+      message.error(err || 'Failed to queue custom sync');
+    } finally {
+      setIsSubmittingSync(false);
     }
   };
 
@@ -56,13 +97,24 @@ export default function ProviderColumn() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: BG }}>
-      {/* Header */}
-      <div style={{ padding: '14px 16px', borderBottom: `1px solid ${BORDER}` }}>
+      {/* Header with Custom Range Trigger Action */}
+      <div style={{ padding: '12px 16px', borderBottom: `1px solid ${BORDER}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Typography.Text
           style={{ fontSize: 11, fontWeight: 600, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}
         >
           Accounts
         </Typography.Text>
+        
+        <Tooltip title="Sync Custom Date Range">
+          <Button
+            type="text"
+            size="small"
+            disabled={!selectedProfileId}
+            icon={<CalendarOutlined style={{ color: selectedProfileId ? '#38bdf8' : '#475569', fontSize: 14 }} />}
+            onClick={() => setShowSyncModal(true)}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          />
+        </Tooltip>
       </div>
 
       {/* Profile list */}
@@ -123,6 +175,48 @@ export default function ProviderColumn() {
       </div>
 
       {showImapModal && <AddImapModal onClose={() => setShowImapModal(false)} />}
+
+      {/* ─── CUSTOM RANGE RANGE PICKER MODAL ─── */}
+      <Modal
+        title={<span style={{ color: '#f1f5f9' }}>Sync Specific History Window</span>}
+        open={showSyncModal}
+        onOk={handleCustomRangeSync}
+        onCancel={() => { setShowSyncModal(false); setDateRange(null); }}
+        confirmLoading={isSubmittingSync}
+        okText="Queue Sync"
+        styles={{
+          body: { paddingTop: 16 },
+          mask: { backgroundColor: 'rgba(15, 23, 42, 0.75)' }
+        }}
+        modalRender={(node) => (
+          <div style={{ 
+            background: '#1e293b', 
+            borderRadius: 8, 
+            border: `1px solid ${BORDER}`,
+            overflow: 'hidden'
+          }}>
+            {node}
+          </div>
+        )}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Typography.Text style={{ color: '#94a3b8', fontSize: 13 }}>
+            Select custom dates to pull historical emails into the aggregator thread queue. Leaving fields blank skips custom limits and triggers standard 90 days fallback sync loops.
+          </Typography.Text>
+          
+          <DatePicker.RangePicker
+            value={dateRange}
+            onChange={(values) => setDateRange(values as any)}
+            style={{
+              width: '100%',
+              background: '#0f172a',
+              border: `1px solid ${BORDER}`,
+              color: '#f1f5f9'
+            }}
+            popupClassName="dark-date-picker-dropdown"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -130,7 +224,7 @@ export default function ProviderColumn() {
 function ProfileRow({
   profile, selected, syncing, onSelect, onSync, onDelete,
 }: {
-  profile: Profile;
+  profile: any;
   selected: boolean;
   syncing: boolean;
   onSelect: () => void;
@@ -174,7 +268,7 @@ function ProfileRow({
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 2 }} onClick={(e) => e.stopPropagation()}>
-        <Tooltip title="Sync">
+        <Tooltip title="Sync Last 90 Days">
           <Button
             type="text"
             size="small"

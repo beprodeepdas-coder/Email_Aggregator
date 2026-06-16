@@ -12,6 +12,8 @@ export interface SyncMailJob {
     userId: string;
     attempt: number;
     maxAttempts: number;
+    fromDate?: string;
+    toDate?: string;
 }
 
 export interface SendMailJob {
@@ -35,11 +37,17 @@ export interface SendMailJob {
         mimeType: string;
         tempPath: string;
     }[];
+    fromDate?: string;
+    toDate?: string;
 }
 
 // ─── Publisher ────────────────────────────────────────────────────────────────
 
 export const publisher = {
+    /**
+     * Enqueues a synchronization request.
+     * Automatically spreads fromDate and toDate if provided by the controller.
+     */
     enqueueSyncJob: async (
         job: Omit<SyncMailJob, "attempt">
     ): Promise<void> => {
@@ -53,26 +61,11 @@ export const publisher = {
         });
 
         console.log(
-            `[Publisher] Enqueued sync job ${job.jobId} for profile ${job.profileId}`
+            `[Publisher] Enqueued sync job ${job.jobId} for profile ${job.profileId}${
+                job.fromDate ? ` (Range: ${job.fromDate} to ${job.toDate || 'Now'})` : ' (Default: Last 90 Days)'
+            }`
         );
     },
-
-    // enqueueSendJob: async (
-    //     job: Omit<SendMailJob, "attempt">
-    // ): Promise<void> => {
-    //     const ch = await getChannel();
-    //     const payload: SendMailJob = { ...job, attempt: 1 };
-
-    //     ch.sendToQueue(QUEUES.SEND_MAIL, Buffer.from(JSON.stringify(payload)), {
-    //         persistent: true,
-    //         contentType: "application/json",
-    //         messageId: job.jobId,
-    //     });
-
-    //     console.log(
-    //         `[Publisher] Enqueued send job ${job.jobId} for profile ${job.profileId}`
-    //     );
-    // },
 };
 
 export const enqueueSendJob = async (

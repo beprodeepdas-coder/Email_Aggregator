@@ -1,3 +1,4 @@
+// src/store/profileSlice.ts
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { api as apiClient} from 'api';
 
@@ -15,7 +16,7 @@ interface ProfileState {
   selectedProfileId: string | null;
   loading: boolean;
   error: string | null;
-  syncingId: string | null; // which profile is currently syncing
+  syncingId: string | null; 
 }
 
 const initialState: ProfileState = {
@@ -55,7 +56,6 @@ export const addImapProfile = createAsyncThunk(
       const res = await apiClient.post('/profiles/imap', data);
       return res.data.profile;
     } catch (err: any) {
-      // Return structured verification errors if present
       const data = err.response?.data;
       return rejectWithValue(
         data?.imap?.error ?? data?.smtp?.error ?? data?.message ?? 'Failed to add profile'
@@ -76,11 +76,17 @@ export const deleteProfile = createAsyncThunk(
   }
 );
 
+// UPDATED: Accepts custom bounding inputs optionally
 export const syncProfile = createAsyncThunk(
   'profiles/sync',
-  async (profileId: string, { rejectWithValue }) => {
+  async (
+    arg: { profileId: string; fromDate?: string; toDate?: string }, 
+    { rejectWithValue }
+  ) => {
     try {
-      const res = await apiClient.post(`/sync/${profileId}`);
+      const { profileId, fromDate, toDate } = arg;
+      // Pass boundaries inside request payload context body
+      const res = await apiClient.post(`/sync/${profileId}`, { fromDate, toDate });
       return { profileId, result: res.data };
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message ?? 'Sync failed');
@@ -118,7 +124,6 @@ const profileSlice = createSlice({
       .addCase(fetchProfiles.fulfilled, (state, action) => {
         state.loading = false;
         state.profiles = action.payload;
-        // Auto-select first active profile if none selected
         if (!state.selectedProfileId && action.payload.length > 0) {
           const first = action.payload.find((p: Profile) => p.status === 'active');
           if (first) state.selectedProfileId = first.id;
@@ -148,7 +153,7 @@ const profileSlice = createSlice({
       })
       // sync
       .addCase(syncProfile.pending, (state, action) => {
-        state.syncingId = action.meta.arg;
+        state.syncingId = action.meta.arg.profileId; // UPDATED to read from configuration object
       })
       .addCase(syncProfile.fulfilled, (state, action) => {
         state.syncingId = null;

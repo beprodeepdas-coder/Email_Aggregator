@@ -53,6 +53,8 @@ export const syncController = {
     enqueueSyncJob: async (req: Request, res: Response): Promise<void> => {
         const userId = req.user!.id;
         const { profileId } = req.params;
+        // Accept optional custom dates from the frontend payload
+        const { fromDate, toDate } = req.body;
 
         const profile = await profileRepository.findByIdAndUser(
             profileId,
@@ -73,6 +75,9 @@ export const syncController = {
             profileId,
             userId: userId.toString(),
             maxAttempts: 3,
+            // Forward custom windows over to the RabbitMQ publisher schema
+            fromDate,
+            toDate,
         });
 
         res.status(202).json({ message: "Sync job queued", jobId });
