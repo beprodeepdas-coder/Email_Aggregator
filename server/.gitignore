@@ -111,3 +111,5 @@ dist
 
 # typedoc output
 docs/
+
+/uploads

@@ -11,3 +11,5 @@ server/node_modules/
 # Ignore build outputs
 client/build/
 client/dist/
+
+server/uploads/

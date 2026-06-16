@@ -17,7 +17,8 @@ export const registerConsumer = (
   queue: string,
   handler: JobHandler
 ): void => {
-  channel.consume(
+  // Fix: Added 'void' here to mark the promise returned by channel.consume as ignored
+  void channel.consume(
     queue,
     (msg: ConsumeMessage | null) => {
       void (async () => {
@@ -32,7 +33,6 @@ export const registerConsumer = (
         } catch (err) {
           console.error(`[Consumer] Unhandled error in handler for queue ${queue}:`, err);
 
-          
           try {
             channel.nack(msg, false, false);
           } catch (nackErr) {

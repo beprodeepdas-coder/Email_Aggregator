@@ -1,17 +1,25 @@
-import { useState, useRef } from "react";
-import { Typography, Tag, Button, Tooltip } from "antd";
-import { ArrowLeftOutlined, EnterOutlined as ReplyOutlined, StarOutlined } from "@ant-design/icons";
+// src/components/mail/MessageColumn.tsx
+
+import { useState, useRef, useEffect } from "react";
+import { Typography, Tag, Button, Tooltip, Spin } from "antd";
+import {
+  EnterOutlined as ReplyOutlined,
+  StarOutlined,
+  PaperClipOutlined,
+  DownloadOutlined,
+  FileOutlined,
+} from "@ant-design/icons";
 import { useAppSelector, useAppDispatch } from "../../store";
 import { Message } from "../../store/mailSlice";
 import { openReply } from "../../store/composeSlice";
+import { fetchAttachments, AttachmentMeta } from "../../store/attachmentSlice";
 
-// Premium Gmail Dark Mode Palette
-const BORDER = "#334155";          // Subtle separator borders
-const BG_PAGE = "#1e293b";         // Deep charcoal main interface background
-const BG_CARD_UNREAD = "#2d2f31";  // Slightly lighter, high-visibility unread state
-const BG_CARD_READ = "#1e293b";    // Matches the page background for read threads
-const TEXT_PRIMARY = "#e3e3e3";    // High contrast white/gray for crisp legibility
-const TEXT_SECONDARY = "#c4c7c5";  // Muted gray for supporting metadata/labels
+const BORDER = "#334155";
+const BG_PAGE = "#1e293b";
+const BG_CARD_UNREAD = "#2d2f31";
+const BG_CARD_READ = "#1e293b";
+const TEXT_PRIMARY = "#e3e3e3";
+const TEXT_SECONDARY = "#c4c7c5";
 
 export default function MessageColumn() {
   const { messages, selectedThreadKey } = useAppSelector((s) => s.mail);
@@ -32,39 +40,40 @@ export default function MessageColumn() {
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", background: BG_PAGE }}>
-      {/* Sticky Top Control & Subject Bar */}
-      <div 
-        style={{ 
-          padding: "12px 16px", 
-          borderBottom: `1px solid ${BORDER}`, 
-          flexShrink: 0, 
+      <div
+        style={{
+          padding: "12px 16px",
+          borderBottom: `1px solid ${BORDER}`,
+          flexShrink: 0,
           background: BG_PAGE,
           display: "flex",
           flexDirection: "column",
-          gap: 12
+          gap: 12,
         }}
       >
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, paddingLeft: 4 }}>
           <Typography.Title level={4} style={{ margin: 0, color: TEXT_PRIMARY, fontWeight: 400, fontSize: 22 }}>
             {subject}
           </Typography.Title>
-          <Tag color="default" style={{ background: "#333537", border: "none", borderRadius: 4, color: TEXT_SECONDARY, fontSize: 11 }}>
+          <Tag
+            color="default"
+            style={{ background: "#333537", border: "none", borderRadius: 4, color: TEXT_SECONDARY, fontSize: 11 }}
+          >
             Inbox
           </Tag>
         </div>
       </div>
 
-      {/* Messages Scroll Container */}
       <div
         style={{ flex: 1, overflowY: "auto", padding: "0 16px 24px 16px", display: "flex", flexDirection: "column" }}
       >
         {thread.map((message, index) => {
           const isLastMessage = index === thread.length - 1;
           return (
-            <MessageCard 
-              key={message._id} 
-              message={message} 
-              defaultExpanded={isLastMessage || message.tags.includes("unread")} 
+            <MessageCard
+              key={message._id}
+              message={message}
+              defaultExpanded={isLastMessage || message.tags.includes("unread")}
             />
           );
         })}
@@ -79,8 +88,18 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
+  const attachments = useAppSelector((s) => s.attachments.byMessageId[message._id] ?? []);
+  const attachmentLoading = useAppSelector((s) => s.attachments.loadingMessageIds.includes(message._id));
+
+  // Fetch attachments when card is expanded — only fetches once due to Redux cache
+  useEffect(() => {
+    if (isExpanded && attachments.length === 0 && !attachmentLoading) {
+      dispatch(fetchAttachments(message._id));
+    }
+  }, [isExpanded]);
+
   const handleReply = (e: React.MouseEvent) => {
-    e.stopPropagation(); // Avoids triggering card toggle when clicking reply
+    e.stopPropagation();
     const originalSubject = message.subject ?? "";
     const reSubject = originalSubject.toLowerCase().startsWith("re:") ? originalSubject : `Re: ${originalSubject}`;
     const existingRefs = message.references ?? [];
@@ -97,9 +116,8 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
     );
   };
 
-  // Automatically scales the rendering iframe window to prevent duplicate nested scrollbars
   const handleIframeLoad = () => {
-    if (iframeRef.current && iframeRef.current.contentWindow) {
+    if (iframeRef.current?.contentWindow) {
       const body = iframeRef.current.contentWindow.document.body;
       if (body) {
         iframeRef.current.style.height = `${body.scrollHeight + 20}px`;
@@ -110,15 +128,18 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
   const cleanSnippet = message.bodyText ? message.bodyText.substring(0, 80).replace(/\s+/g, " ") : "(No content)";
   const senderDisplayName = message.from.name || message.from.address.split("@")[0];
 
+  // Only show downloadable attachments — skip inline (cid:) ones
+  const downloadableAttachments = attachments.filter((a) => a.status === "available" || a.status === "stored_inline");
+
   return (
-    <div 
-      style={{ 
+    <div
+      style={{
         borderBottom: `1px solid ${BORDER}`,
         background: message.tags.includes("unread") && !isExpanded ? BG_CARD_UNREAD : BG_CARD_READ,
-        transition: "background 0.15s ease"
+        transition: "background 0.15s ease",
       }}
     >
-      {/* ─── COLLAPSED HEADER VIEW ─── */}
+      {/* ─── COLLAPSED ─── */}
       {!isExpanded ? (
         <div
           onClick={() => setIsExpanded(true)}
@@ -128,18 +149,21 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
             alignItems: "center",
             justifyContent: "space-between",
             cursor: "pointer",
-            gap: 16
+            gap: 16,
           }}
         >
           <div style={{ minWidth: 0, flex: 1, display: "flex", alignItems: "center", gap: 24 }}>
-            <Typography.Text strong={message.tags.includes("unread")} style={{ width: 180, flexShrink: 0, fontSize: 14, color: TEXT_PRIMARY }} ellipsis>
+            <Typography.Text
+              strong={message.tags.includes("unread")}
+              style={{ width: 180, flexShrink: 0, fontSize: 14, color: TEXT_PRIMARY }}
+              ellipsis
+            >
               {senderDisplayName}
             </Typography.Text>
             <Typography.Text style={{ fontSize: 13, color: TEXT_SECONDARY }} ellipsis>
               {cleanSnippet}...
             </Typography.Text>
           </div>
-          
           <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 12 }}>
             <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY, whiteSpace: "nowrap" }}>
               {new Date(message.receivedAt).toLocaleDateString([], { month: "short", day: "numeric" })}
@@ -147,15 +171,32 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
           </div>
         </div>
       ) : (
-        /* ─── EXPANDED FULL VIEW ─── */
+        /* ─── EXPANDED ─── */
         <div style={{ padding: "20px 8px 16px 8px" }}>
-          {/* Header metadata row */}
-          <div 
+          {/* Header */}
+          <div
             onClick={() => setIsExpanded(false)}
-            style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, cursor: "pointer" }}
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              justifyContent: "space-between",
+              gap: 16,
+              cursor: "pointer",
+            }}
           >
             <div style={{ minWidth: 0, flex: 1, display: "flex", gap: 12 }}>
-              <div style={{ width: 40, height: 40, borderRadius: "50%", background: "#004b93", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <div
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: "50%",
+                  background: "#004b93",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
                 <span style={{ color: "#e3e3e3", fontWeight: 500, fontSize: 16 }}>
                   {senderDisplayName.charAt(0).toUpperCase()}
                 </span>
@@ -169,14 +210,19 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
                     {`<${message.from.address}>`}
                   </Typography.Text>
                 </div>
-                <Typography.Text ellipsis style={{ fontSize: 12, color: TEXT_SECONDARY, display: "block", marginTop: 2 }}>
+                <Typography.Text
+                  ellipsis
+                  style={{ fontSize: 12, color: TEXT_SECONDARY, display: "block", marginTop: 2 }}
+                >
                   to {message.to.map((t) => t.address).join(", ")}
                 </Typography.Text>
               </div>
             </div>
 
-            {/* Top Right Action items per email line block */}
-            <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }} onClick={(e) => e.stopPropagation()}>
+            <div
+              style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}
+              onClick={(e) => e.stopPropagation()}
+            >
               <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY, marginRight: 8 }}>
                 {new Date(message.receivedAt).toLocaleString([], {
                   month: "short",
@@ -188,12 +234,17 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
               </Typography.Text>
               <Button type="text" shape="circle" icon={<StarOutlined style={{ color: TEXT_SECONDARY }} />} />
               <Tooltip title="Reply">
-                <Button type="text" shape="circle" icon={<ReplyOutlined style={{ color: TEXT_SECONDARY }} />} onClick={handleReply} />
+                <Button
+                  type="text"
+                  shape="circle"
+                  icon={<ReplyOutlined style={{ color: TEXT_SECONDARY }} />}
+                  onClick={handleReply}
+                />
               </Tooltip>
             </div>
           </div>
 
-          {/* Core Body Container */}
+          {/* Body */}
           <div style={{ padding: "24px 0 16px 52px" }}>
             {message.bodyHtml ? (
               <iframe
@@ -202,17 +253,14 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
                   <html>
                     <head>
                       <style>
-                        body { 
-                          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
-                          font-size: 14px; 
-                          color: ${TEXT_PRIMARY}; 
+                        body {
+                          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                          font-size: 14px;
+                          color: ${TEXT_PRIMARY};
                           background-color: transparent;
-                          line-height: 1.6; 
-                          margin: 0; 
-                          padding: 0; 
-                        }
-                        @media (prefers-color-scheme: dark) {
-                          body { color: ${TEXT_PRIMARY}; }
+                          line-height: 1.6;
+                          margin: 0;
+                          padding: 0;
                         }
                       </style>
                     </head>
@@ -226,32 +274,29 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
               />
             ) : (
               <Typography.Paragraph
-                style={{
-                  fontSize: 14,
-                  color: TEXT_PRIMARY,
-                  whiteSpace: "pre-wrap",
-                  margin: 0,
-                  lineHeight: 1.6,
-                }}
+                style={{ fontSize: 14, color: TEXT_PRIMARY, whiteSpace: "pre-wrap", margin: 0, lineHeight: 1.6 }}
               >
                 {message.bodyText ?? "(empty)"}
               </Typography.Paragraph>
             )}
           </div>
 
-          {/* Action Row at base of expanded view */}
+          {/* ─── Attachments ─── */}
+          <AttachmentList attachments={downloadableAttachments} loading={attachmentLoading} />
+
+          {/* Reply button */}
           <div style={{ paddingLeft: 52, marginTop: 8 }}>
-            <Button 
-              icon={<ReplyOutlined />} 
-              onClick={handleReply} 
-              style={{ 
-                borderRadius: 100, 
+            <Button
+              icon={<ReplyOutlined />}
+              onClick={handleReply}
+              style={{
+                borderRadius: 100,
                 backgroundColor: "transparent",
-                borderColor: BORDER, 
-                color: TEXT_PRIMARY, 
+                borderColor: BORDER,
+                color: TEXT_PRIMARY,
                 fontWeight: 500,
                 padding: "0 24px",
-                height: 36
+                height: 36,
               }}
             >
               Reply
@@ -263,9 +308,106 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
   );
 }
 
+// ─── Attachment List ───────────────────────────────────────────────────────────
+
+function AttachmentList({ attachments, loading }: { attachments: AttachmentMeta[]; loading: boolean }) {
+  if (loading) {
+    return (
+      <div style={{ paddingLeft: 52, paddingBottom: 12 }}>
+        <Spin size="small" />
+      </div>
+    );
+  }
+
+  if (attachments.length === 0) return null;
+
+  return (
+    <div
+      style={{
+        paddingLeft: 52,
+        paddingBottom: 16,
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 8,
+      }}
+    >
+      {attachments.map((att) => (
+        <AttachmentChip key={att._id} attachment={att} />
+      ))}
+    </div>
+  );
+}
+
+function AttachmentChip({ attachment }: { attachment: AttachmentMeta }) {
+  const isAvailable = attachment.status === "available" || attachment.status === "stored_inline";
+  const isPending = attachment.status === "pending_fetch" || attachment.status === "fetching";
+  const isFailed = attachment.status === "failed";
+
+  const handleDownload = () => {
+    if (!isAvailable) return;
+    // Opens the download endpoint in a new tab — browser handles the file download
+    window.open(`${import.meta.env.VITE_APP_API_URL}/attachments/${attachment._id}/download`, "_blank");
+  };
+
+  return (
+    <Tooltip
+      title={
+        isPending
+          ? "Still downloading..."
+          : isFailed
+            ? `Failed: ${attachment.error ?? "unknown error"}`
+            : `${formatBytes(attachment.size)} — click to download`
+      }
+    >
+      <div
+        onClick={handleDownload}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          padding: "6px 10px",
+          borderRadius: 6,
+          border: `1px solid ${isFailed ? "#7f1d1d" : BORDER}`,
+          background: isFailed ? "#1c0a0a" : "#0f172a",
+          cursor: isAvailable ? "pointer" : "default",
+          opacity: isPending ? 0.6 : 1,
+          transition: "background 0.15s",
+          maxWidth: 220,
+        }}
+        onMouseEnter={(e) => {
+          if (isAvailable) (e.currentTarget as HTMLDivElement).style.background = "#1e2d45";
+        }}
+        onMouseLeave={(e) => {
+          if (isAvailable) (e.currentTarget as HTMLDivElement).style.background = "#0f172a";
+        }}
+      >
+        <FileOutlined style={{ color: isFailed ? "#ef4444" : "#6366f1", fontSize: 14, flexShrink: 0 }} />
+        <div style={{ minWidth: 0 }}>
+          <Typography.Text ellipsis style={{ fontSize: 12, color: TEXT_PRIMARY, display: "block", maxWidth: 150 }}>
+            {attachment.filename}
+          </Typography.Text>
+          <Typography.Text style={{ fontSize: 10, color: TEXT_SECONDARY }}>
+            {isPending ? "Processing..." : isFailed ? "Failed" : formatBytes(attachment.size)}
+          </Typography.Text>
+        </div>
+        {isAvailable && <DownloadOutlined style={{ color: TEXT_SECONDARY, fontSize: 12, flexShrink: 0 }} />}
+        {isPending && <Spin size="small" style={{ flexShrink: 0 }} />}
+      </div>
+    </Tooltip>
+  );
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function EmptyState({ message }: { message: string }) {
   return (
-    <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: BG_PAGE }}>
+    <div
+      style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: BG_PAGE }}
+    >
       <Typography.Text style={{ fontSize: 14, color: TEXT_SECONDARY }}>{message}</Typography.Text>
     </div>
   );

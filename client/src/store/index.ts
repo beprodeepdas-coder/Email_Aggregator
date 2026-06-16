@@ -8,6 +8,7 @@ import mailReducer from "./mailSlice";
 import composeReducer from "./composeSlice";
 import authReducer from "./authSlice";
 import searchReducer from "./searchSlice";
+import attachmentReducer from "./attachmentSlice";
 
 const store = configureStore({
   reducer: {
@@ -19,6 +20,7 @@ const store = configureStore({
     auth: authReducer,
     compose:  composeReducer,
     search: searchReducer,
+    attachments: attachmentReducer
   },
 });
 export default store;

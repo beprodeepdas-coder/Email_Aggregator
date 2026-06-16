@@ -1,5 +1,6 @@
 import { google, gmail_v1 } from "googleapis";
 import {
+    FetchAttachmentOptions,
     MailProvider,
     SendMailOptions,
     SyncResult,
@@ -119,6 +120,10 @@ export class GmailProvider implements MailProvider {
             throw new Error("Gmail send succeeded but returned no message ID");
 
         return { messageId };
+    }
+
+    async fetchAttachment(_options: FetchAttachmentOptions): Promise<Buffer> {
+        throw new Error("GmailProvider.fetchAttachment() not yet implemented");
     }
 
     // ─── Private Helpers ───────────────────────────────────────────────────────
