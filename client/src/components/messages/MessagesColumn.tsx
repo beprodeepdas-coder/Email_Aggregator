@@ -35,6 +35,7 @@ export default function MessageColumn() {
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", background: BG_PAGE }}>
+      
       <div
         style={{
           padding: "12px 16px",
@@ -169,74 +170,97 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
         /* ─── EXPANDED ─── */
         <div style={{ padding: "20px 8px 16px 8px" }}>
           {/* Header */}
-          <div
-            onClick={() => setIsExpanded(false)}
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: 16,
-              cursor: "pointer",
-            }}
-          >
-            <div style={{ minWidth: 0, flex: 1, display: "flex", gap: 12 }}>
-              <div
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: "50%",
-                  background: "#004b93",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <span style={{ color: "#e3e3e3", fontWeight: 500, fontSize: 16 }}>
-                  {senderDisplayName.charAt(0).toUpperCase()}
-                </span>
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-                  <Typography.Text strong style={{ fontSize: 14, color: TEXT_PRIMARY }}>
-                    {message.from.name || senderDisplayName}
-                  </Typography.Text>
-                  <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY }}>
-                    {`<${message.from.address}>`}
-                  </Typography.Text>
-                </div>
-                <Typography.Text
-                  ellipsis
-                  style={{ fontSize: 12, color: TEXT_SECONDARY, display: "block", marginTop: 2 }}
-                >
-                  to {message.to.map((t) => t.address).join(", ")}
-                </Typography.Text>
-              </div>
-            </div>
+<div
+  onClick={() => setIsExpanded(false)}
+  style={{
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 16,
+    cursor: "pointer",
+  }}
+>
+  <div style={{ minWidth: 0, flex: 1, display: "flex", gap: 12 }}>
+    <div
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: "50%",
+        background: "#004b93",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <span style={{ color: "#e3e3e3", fontWeight: 500, fontSize: 16 }}>
+        {senderDisplayName.charAt(0).toUpperCase()}
+      </span>
+    </div>
+    
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+        <Typography.Text strong style={{ fontSize: 14, color: TEXT_PRIMARY }}>
+          {message.from.name || senderDisplayName}
+        </Typography.Text>
+        <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY }}>
+          {`<${message.from.address}>`}
+        </Typography.Text>
+      </div>
 
-            <div
-              style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY, marginRight: 8 }}>
-                {new Date(message.receivedAt).toLocaleString([], {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </Typography.Text>
-              <Tooltip title="Reply">
-                <Button
-                  type="text"
-                  shape="circle"
-                  icon={<ReplyOutlined style={{ color: TEXT_SECONDARY }} />}
-                  onClick={handleReply}
-                />
-              </Tooltip>
-            </div>
-          </div>
+      {/* ─── TO FIELD ─── */}
+      <Typography.Text
+        ellipsis
+        style={{ fontSize: 12, color: TEXT_SECONDARY, display: "block", marginTop: 2 }}
+      >
+        to {message.to?.map((t) => t.name || t.address).join(", ") || "(No recipients)"}
+      </Typography.Text>
+
+      {/* ─── CC FIELD ─── */}
+      {message.cc && message.cc.length > 0 && (
+        <Typography.Text
+          ellipsis
+          style={{ fontSize: 12, color: TEXT_SECONDARY, display: "block", marginTop: 1 }}
+        >
+          cc: {message.cc.map((c) => c.name || c.address).join(", ")}
+        </Typography.Text>
+      )}
+
+      {/* ─── BCC FIELD ─── */}
+      {message.bcc && message.bcc.length > 0 && (
+        <Typography.Text
+          ellipsis
+          style={{ fontSize: 12, color: TEXT_SECONDARY, display: "block", marginTop: 1 }}
+        >
+          bcc: {message.bcc.map((b) => b.name || b.address).join(", ")}
+        </Typography.Text>
+      )}
+    </div>
+  </div>
+
+  <div
+    style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}
+    onClick={(e) => e.stopPropagation()}
+  >
+    <Typography.Text style={{ fontSize: 12, color: TEXT_SECONDARY, marginRight: 8 }}>
+      {new Date(message.receivedAt).toLocaleString([], {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}
+    </Typography.Text>
+    <Tooltip title="Reply">
+      <Button
+        type="text"
+        shape="circle"
+        icon={<ReplyOutlined style={{ color: TEXT_SECONDARY }} />}
+        onClick={handleReply}
+      />
+    </Tooltip>
+  </div>
+</div>
 
           {/* Body */}
           <div style={{ padding: "24px 0 16px 52px" }}>

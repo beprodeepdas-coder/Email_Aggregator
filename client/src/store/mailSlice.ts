@@ -15,6 +15,8 @@ export interface Message {
   subject?: string;
   from: Address;
   to: Address[];
+  cc?: Address[];
+  bcc?: Address[];
   bodyText?: string;
   bodyHtml?: string;
   receivedAt: string;
