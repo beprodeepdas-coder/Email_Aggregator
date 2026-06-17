@@ -176,7 +176,6 @@ export const enqueueSendJobHandler = async (
     res: Response,
     next: NextFunction
 ): Promise<void> => {
-    
     try {
         if (!req.user) {
             res.status(401).json({ message: "Unauthorized" });
@@ -245,14 +244,8 @@ export const enqueueSendJobHandler = async (
             return [raw];
         })();
 
-        const fallbackList: string[] = (() => {
-            if (!fallbackProfileIds) return [];
-            if (Array.isArray(fallbackProfileIds)) return fallbackProfileIds;
-            try {
-                return JSON.parse(fallbackProfileIds);
-            } catch {}
-            return [];
-        })();
+        const fallbackList: string[] =
+            profile.fallbackProfiles?.map((id) => id.toString()) ?? [];
 
         const files = req.files as Express.Multer.File[] | undefined;
         const attachmentPaths = await Promise.all(
@@ -273,7 +266,9 @@ export const enqueueSendJobHandler = async (
 
         const jobId = (req.headers["x-idempotency-key"] as string) || uuidv4();
 
-        console.log("came to send.controller.ts -- log before pulisher.enqueueSendJob");
+        console.log(
+            "came to send.controller.ts -- log before pulisher.enqueueSendJob"
+        );
 
         await enqueueSendJob({
             jobId,
@@ -290,7 +285,8 @@ export const enqueueSendJobHandler = async (
             gmailThreadId: gmailThreadId || undefined,
             fallbackProfileIds: fallbackList,
             maxAttempts: 3,
-            attachments: attachmentPaths.length > 0 ? attachmentPaths : undefined,
+            attachments:
+                attachmentPaths.length > 0 ? attachmentPaths : undefined,
         });
 
         res.status(202).json({ message: "Send job queued", jobId });

@@ -1,30 +1,34 @@
 // src/store/profileSlice.ts
+
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { api as apiClient} from 'api';
+import { api as apiClient } from 'api';
 
 export interface Profile {
-  id: string;
-  provider: 'gmail' | 'imap';
-  email: string;
-  displayName?: string;
-  status: 'active' | 'inactive' | 'unverified';
-  lastSyncAt?: string;
+  id:               string;
+  provider:         'gmail' | 'imap';
+  email:            string;
+  displayName?:     string;
+  status:           'active' | 'inactive' | 'unverified';
+  lastSyncAt?:      string;
+  fallbackProfiles: string[]; // ordered list of profile IDs
 }
 
 interface ProfileState {
-  profiles: Profile[];
+  profiles:          Profile[];
   selectedProfileId: string | null;
-  loading: boolean;
-  error: string | null;
-  syncingId: string | null; 
+  loading:           boolean;
+  error:             string | null;
+  syncingId:         string | null;
+  updatingFallbackId: string | null;
 }
 
 const initialState: ProfileState = {
-  profiles: [],
-  selectedProfileId: null,
-  loading: false,
-  error: null,
-  syncingId: null,
+  profiles:           [],
+  selectedProfileId:  null,
+  loading:            false,
+  error:              null,
+  syncingId:          null,
+  updatingFallbackId: null,
 };
 
 export const fetchProfiles = createAsyncThunk(
@@ -42,15 +46,15 @@ export const fetchProfiles = createAsyncThunk(
 export const addImapProfile = createAsyncThunk(
   'profiles/addImap',
   async (data: {
-    email: string;
+    email:       string;
     displayName?: string;
     appPassword: string;
-    imapHost: string;
-    imapPort: number;
-    imapSecure: boolean;
-    smtpHost: string;
-    smtpPort: number;
-    smtpSecure: boolean;
+    imapHost:    string;
+    imapPort:    number;
+    imapSecure:  boolean;
+    smtpHost:    string;
+    smtpPort:    number;
+    smtpSecure:  boolean;
   }, { rejectWithValue }) => {
     try {
       const res = await apiClient.post('/profiles/imap', data);
@@ -76,16 +80,11 @@ export const deleteProfile = createAsyncThunk(
   }
 );
 
-// UPDATED: Accepts custom bounding inputs optionally
 export const syncProfile = createAsyncThunk(
   'profiles/sync',
-  async (
-    arg: { profileId: string; fromDate?: string; toDate?: string }, 
-    { rejectWithValue }
-  ) => {
+  async (arg: { profileId: string; fromDate?: string; toDate?: string }, { rejectWithValue }) => {
     try {
       const { profileId, fromDate, toDate } = arg;
-      // Pass boundaries inside request payload context body
       const res = await apiClient.post(`/sync/${profileId}`, { fromDate, toDate });
       return { profileId, result: res.data };
     } catch (err: any) {
@@ -106,6 +105,21 @@ export const connectGmail = createAsyncThunk(
   }
 );
 
+export const updateFallbacks = createAsyncThunk(
+  'profiles/updateFallbacks',
+  async (
+    { profileId, fallbackProfileIds }: { profileId: string; fallbackProfileIds: string[] },
+    { rejectWithValue }
+  ) => {
+    try {
+      await apiClient.patch(`/profiles/${profileId}/fallbacks`, { fallbackProfileIds });
+      return { profileId, fallbackProfileIds };
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message ?? 'Failed to update fallbacks');
+    }
+  }
+);
+
 const profileSlice = createSlice({
   name: 'profiles',
   initialState,
@@ -120,9 +134,9 @@ const profileSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // fetch
-      .addCase(fetchProfiles.pending, (state) => { state.loading = true; })
+      .addCase(fetchProfiles.pending,   (state) => { state.loading = true; })
       .addCase(fetchProfiles.fulfilled, (state, action) => {
-        state.loading = false;
+        state.loading  = false;
         state.profiles = action.payload;
         if (!state.selectedProfileId && action.payload.length > 0) {
           const first = action.payload.find((p: Profile) => p.status === 'active');
@@ -131,7 +145,7 @@ const profileSlice = createSlice({
       })
       .addCase(fetchProfiles.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.payload as string;
+        state.error   = action.payload as string;
       })
       // add imap
       .addCase(addImapProfile.fulfilled, (state, action) => {
@@ -152,16 +166,26 @@ const profileSlice = createSlice({
         }
       })
       // sync
-      .addCase(syncProfile.pending, (state, action) => {
-        state.syncingId = action.meta.arg.profileId; // UPDATED to read from configuration object
-      })
-      .addCase(syncProfile.fulfilled, (state, action) => {
+      .addCase(syncProfile.pending,    (state, action) => { state.syncingId = action.meta.arg.profileId; })
+      .addCase(syncProfile.fulfilled,  (state, action) => {
         state.syncingId = null;
         const profile = state.profiles.find((p) => p.id === action.payload.profileId);
         if (profile) profile.lastSyncAt = new Date().toISOString();
       })
-      .addCase(syncProfile.rejected, (state) => {
-        state.syncingId = null;
+      .addCase(syncProfile.rejected,   (state) => { state.syncingId = null; })
+      // updateFallbacks
+      .addCase(updateFallbacks.pending, (state, action) => {
+        state.updatingFallbackId = action.meta.arg.profileId;
+        state.error = null;
+      })
+      .addCase(updateFallbacks.fulfilled, (state, action) => {
+        state.updatingFallbackId = null;
+        const profile = state.profiles.find((p) => p.id === action.payload.profileId);
+        if (profile) profile.fallbackProfiles = action.payload.fallbackProfileIds;
+      })
+      .addCase(updateFallbacks.rejected, (state, action) => {
+        state.updatingFallbackId = null;
+        state.error = action.payload as string;
       });
   },
 });

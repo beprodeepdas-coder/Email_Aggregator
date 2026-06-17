@@ -60,6 +60,17 @@ export const profileRepository = {
 
     updateLastSyncAt: (id: string | Types.ObjectId, date: Date) =>
         Profile.findByIdAndUpdate(id, { $set: { lastSyncAt: date } }),
+
+    updateFallbacks: (
+        id: string | Types.ObjectId,
+        userId: Types.ObjectId,
+        fallbackProfiles: Types.ObjectId[]
+    ) =>
+        Profile.findOneAndUpdate(
+            { _id: id, userId },
+            { $set: { fallbackProfiles } },
+            { new: true }
+        ),
 };
 // import Profile, { IProfile } from '../models/profile.model';
 

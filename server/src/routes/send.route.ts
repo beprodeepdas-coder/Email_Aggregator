@@ -10,15 +10,15 @@ const router = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 25 * 1024 * 1024, // 25MB
-    files: 10,
+    fileSize: 5 * 1024 * 1024, // 25MB
+    files: 5,
   },
 });
 
 router.post(
   '/',
   authenticate,
-  upload.array('attachments', 10),
+  upload.array('attachments', 5),
   enqueueSendJobHandler
 );
 
