@@ -10,7 +10,7 @@ import type { UploadFile }                 from 'antd/es/upload/interface';
 
 export default function ComposeModal() {
   const dispatch = useDispatch<AppDispatch>();
-  const { isOpen, sending, error, replyContext } = useSelector((s: RootState) => s.compose);
+  const { isOpen, sending, error, replyContext, idempotencyKey } = useSelector((s: RootState) => s.compose);
   const { profiles } = useSelector((s: RootState) => s.profiles);
 
   const [form]    = Form.useForm();
@@ -64,6 +64,7 @@ export default function ComposeModal() {
         inReplyTo:    replyContext?.inReplyTo,
         references:   replyContext?.references,
         gmailThreadId: replyContext?.gmailThreadId,
+        idempotencyKey: idempotencyKey || undefined,
       })).unwrap();
 
       message.success('Email sent');

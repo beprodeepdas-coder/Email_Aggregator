@@ -47,7 +47,7 @@ export class ImapProvider implements MailProvider {
             await client.logout().catch(() => {});
         }
     }
-    
+
     async syncMessages(options?: SyncOptions): Promise<SyncResult> {
         const client = this.buildClient();
         let synced = 0;
@@ -327,12 +327,16 @@ export class ImapProvider implements MailProvider {
         else tags.push("inbox");
 
         const savedMessage = await Message.findOneAndUpdate(
-            { profileId, providerMessageId },
+            { profileId, messageId },
             {
+                $set: {
+                    providerMessageId,
+                    bodyHtml: parsed.html || "",
+                    bodyText: parsed.text ?? "",
+                    receivedAt,
+                },
                 $setOnInsert: {
                     profileId,
-                    providerMessageId,
-                    messageId,
                     inReplyTo,
                     references,
                     threadKey,
@@ -340,10 +344,9 @@ export class ImapProvider implements MailProvider {
                     to,
                     cc,
                     subject: parsed.subject ?? "",
-                    bodyText: parsed.text ?? "",
-                    bodyHtml: parsed.html || "",
-                    receivedAt,
-                    tags,
+                },
+                $addToSet: {
+                    tags: { $each: tags },
                 },
             },
             { upsert: true, new: true }

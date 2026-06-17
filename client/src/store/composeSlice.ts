@@ -29,6 +29,7 @@ interface ComposeState {
   success: boolean;         // From current code: binary success state indicator
   queuedJobId: string | null; // From new code: stores the back-end execution task id
   replyContext: ReplyContext | null;
+  idempotencyKey: string | null;
 }
 
 const initialState: ComposeState = {
@@ -38,6 +39,7 @@ const initialState: ComposeState = {
   success: false,
   queuedJobId: null,
   replyContext: null,
+  idempotencyKey: null,
 };
 
 const composeSlice = createSlice({
@@ -50,6 +52,7 @@ const composeSlice = createSlice({
       s.success = false;
       s.queuedJobId = null;
       s.replyContext = null;
+      s.idempotencyKey = crypto.randomUUID();
     },
     openReply: (s, action: PayloadAction<ReplyContext>) => {
       s.isOpen = true;
@@ -57,6 +60,7 @@ const composeSlice = createSlice({
       s.success = false;
       s.queuedJobId = null;
       s.replyContext = action.payload;
+      s.idempotencyKey = crypto.randomUUID();
     },
     closeCompose: (s) => {
       s.isOpen = false;
@@ -64,6 +68,7 @@ const composeSlice = createSlice({
       s.success = false;
       s.queuedJobId = null;
       s.replyContext = null;
+      s.idempotencyKey = null;
     },
   },
   extraReducers: (builder) => {
@@ -78,6 +83,7 @@ const composeSlice = createSlice({
         s.queuedJobId = action.payload?.jobId ?? null; // Added from new code payload extraction
         s.isOpen = false;
         s.replyContext = null;
+        s.idempotencyKey = null;
       })
       .addCase(sendEmail.rejected, (s, action) => {
         s.sending = false;

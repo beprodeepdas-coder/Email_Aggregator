@@ -271,7 +271,7 @@ export const enqueueSendJobHandler = async (
             })
         );
 
-        const jobId = uuidv4();
+        const jobId = (req.headers["x-idempotency-key"] as string) || uuidv4();
 
         console.log("came to send.controller.ts -- log before pulisher.enqueueSendJob");
 

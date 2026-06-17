@@ -7,6 +7,7 @@ import syncRouter from "./sync.route";
 import sendRouter from "./send.route";
 import searchRouter from "./search.route";
 import attachmentRouter from "./attachment.route";
+import activityRouter   from './activity.route';
 
 const mainRouter: Router = Router();
 
@@ -19,6 +20,7 @@ mainRouter.use('/sync', syncRouter);
 mainRouter.use('/send', sendRouter);
 mainRouter.use('/search', searchRouter);
 mainRouter.use("/attachments", attachmentRouter);
+mainRouter.use('/activities',  activityRouter);
 
 // 404 handler for undefined routes
 

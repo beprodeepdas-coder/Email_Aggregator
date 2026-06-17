@@ -2,13 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Typography, Tag, Button, Tooltip, Spin } from "antd";
-import {
-  EnterOutlined as ReplyOutlined,
-  StarOutlined,
-  PaperClipOutlined,
-  DownloadOutlined,
-  FileOutlined,
-} from "@ant-design/icons";
+import { EnterOutlined as ReplyOutlined, StarOutlined, DownloadOutlined, FileOutlined } from "@ant-design/icons";
 import { useAppSelector, useAppDispatch } from "../../store";
 import { Message } from "../../store/mailSlice";
 import { openReply } from "../../store/composeSlice";
@@ -23,7 +17,7 @@ const TEXT_SECONDARY = "#c4c7c5";
 
 export default function MessageColumn() {
   const { messages, selectedThreadKey } = useAppSelector((s) => s.mail);
-
+  
   if (!selectedThreadKey) {
     return <EmptyState message="Select an item to read" />;
   }
@@ -37,6 +31,7 @@ export default function MessageColumn() {
   }
 
   const subject = thread[0].subject ?? "(no subject)";
+  const tags = thread[0].tags ?? "INBOX";
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", background: BG_PAGE }}>
@@ -59,7 +54,7 @@ export default function MessageColumn() {
             color="default"
             style={{ background: "#333537", border: "none", borderRadius: 4, color: TEXT_SECONDARY, fontSize: 11 }}
           >
-            Inbox
+            {tags}
           </Tag>
         </div>
       </div>
@@ -232,7 +227,6 @@ function MessageCard({ message, defaultExpanded }: { message: Message; defaultEx
                   minute: "2-digit",
                 })}
               </Typography.Text>
-              <Button type="text" shape="circle" icon={<StarOutlined style={{ color: TEXT_SECONDARY }} />} />
               <Tooltip title="Reply">
                 <Button
                   type="text"
@@ -343,10 +337,42 @@ function AttachmentChip({ attachment }: { attachment: AttachmentMeta }) {
   const isPending = attachment.status === "pending_fetch" || attachment.status === "fetching";
   const isFailed = attachment.status === "failed";
 
-  const handleDownload = () => {
+  const token = useAppSelector((s) => s.auth.token); // Pull token from store
+  
+  
+  const handleDownload = async () => {
     if (!isAvailable) return;
-    // Opens the download endpoint in a new tab — browser handles the file download
-    window.open(`${import.meta.env.VITE_APP_API_URL}/attachments/${attachment._id}/download`, "_blank");
+
+    try {
+      // 1. Fetch file data manually using standard fetch (or Axios)
+      const response = await fetch(`${import.meta.env.VITE_APP_API_URL}/attachments/${attachment._id}/download`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`, // Header is sent safely here!
+        },
+      });
+
+      if (!response.ok) throw new Error("Download failed");
+
+      // 2. Convert response stream to a binary Blob
+      const blob = await response.blob();
+
+      // 3. Create a temporary local URL for the blob asset
+      const blobUrl = window.URL.createObjectURL(blob);
+
+      // 4. Create an invisible anchor tag and programmatically click it
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.setAttribute("download", attachment.filename); // Forces download layout
+      document.body.appendChild(link);
+      link.click();
+
+      // 5. Clean up from memory
+      link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (error) {
+      console.error("Error downloading file:", error);
+    }
   };
 
   return (

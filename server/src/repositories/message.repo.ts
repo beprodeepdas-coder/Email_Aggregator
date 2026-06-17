@@ -33,6 +33,23 @@ export const messageRepository = {
             { upsert: true, new: false }
         ),
 
+    upsertByMessageId: (
+        profileId: string | Types.ObjectId,
+        messageId: string,
+        data: Omit<Partial<IMessage>, "profileId" | "messageId">
+    ) =>
+        Message.findOneAndUpdate(
+            { profileId, messageId }, // 💡 Match strictly on the unique SMTP header key
+            {
+                $setOnInsert: {
+                    profileId,
+                    messageId,
+                    ...data,
+                },
+            },
+            { upsert: true, new: false }
+        ),
+
     countByProfile: (profileId: string | Types.ObjectId) =>
         Message.countDocuments({ profileId }),
 };

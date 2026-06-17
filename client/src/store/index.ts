@@ -9,6 +9,7 @@ import composeReducer from "./composeSlice";
 import authReducer from "./authSlice";
 import searchReducer from "./searchSlice";
 import attachmentReducer from "./attachmentSlice";
+import activityReducer from "./activitySlice"
 
 const store = configureStore({
   reducer: {
@@ -20,7 +21,8 @@ const store = configureStore({
     auth: authReducer,
     compose:  composeReducer,
     search: searchReducer,
-    attachments: attachmentReducer
+    attachments: attachmentReducer,
+    activities: activityReducer,
   },
 });
 export default store;
